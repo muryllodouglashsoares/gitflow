@@ -181,6 +181,7 @@ fn push_req(path: &str, branch: &str, remote_branch: &str, confirm: bool) -> Pus
         repo_path: path.into(),
         target: target(branch, remote_branch),
         confirm_protected_branch: confirm,
+        expected_head_oid: None,
     }
 }
 

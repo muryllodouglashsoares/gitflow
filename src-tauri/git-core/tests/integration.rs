@@ -74,11 +74,22 @@ fn commit_all(dir: &Path, message: &str) {
     git(dir, &["commit", "-q", "-m", message]);
 }
 
+/// No Windows, `fs::canonicalize` devolve o caminho "verbatim" (`\\?\C:\...`). O aplicativo remove
+/// esse prefixo de propósito (veja `strip_verbatim_prefix`) e o Git não o aceita como URL de
+/// remoto, então os testes trabalham com a forma comum, a mesma que o aplicativo devolve.
+fn plain_path(path: &Path) -> String {
+    let text = path.to_string_lossy().into_owned();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        text
+    }
+}
+
 fn root_of(dir: &TempDir) -> String {
-    fs::canonicalize(dir.path())
-        .unwrap()
-        .to_string_lossy()
-        .into_owned()
+    plain_path(&fs::canonicalize(dir.path()).unwrap())
 }
 
 fn git_available() -> Git {
@@ -202,12 +213,13 @@ fn subfolder_resolves_to_repository_root_but_commands_require_the_root() {
     write(dir.path(), "src/lib/a.txt", "x\n");
     commit_all(dir.path(), "inicial");
     let sub = fs::canonicalize(dir.path().join("src/lib")).unwrap();
+    let sub_text = plain_path(&sub);
 
     let git = git_available();
-    let info = gitflow_git::open_repository(&git, &sub.to_string_lossy()).unwrap();
+    let info = gitflow_git::open_repository(&git, &sub_text).unwrap();
     assert_eq!(info.path, root_of(&dir));
     assert!(info.resolved_from_subfolder);
-    assert_eq!(info.selected_path, sub.to_string_lossy());
+    assert_eq!(info.selected_path, sub_text);
 
     // Os comandos de leitura não aceitam caminhos arbitrários: só a raiz.
     let err = get_status(&git, &sub.to_string_lossy()).unwrap_err();
@@ -335,10 +347,11 @@ fn paths_with_spaces_accents_and_special_characters() {
         "arquivo com espaços.txt".to_string(),
         "pasta com espaço/arquivo ç ã [1] (2) #3 &4.txt".to_string(),
         "-comeca-com-traco.txt".to_string(),
-        "*.txt".to_string(),
         "emoji 🚀.txt".to_string(),
     ];
+    // `*`, `"` e tab não são permitidos em nomes de arquivo do Windows.
     if cfg!(unix) {
+        names.push("*.txt".to_string());
         names.push("com\"aspas'.txt".to_string());
         names.push("com\ttab.txt".to_string());
     }
@@ -396,7 +409,7 @@ fn upstream_ahead_and_behind_are_reported() {
 
     let status = get_status(
         &git_available(),
-        &fs::canonicalize(&clone).unwrap().to_string_lossy(),
+        &plain_path(&fs::canonicalize(&clone).unwrap()),
     )
     .unwrap();
     assert_eq!(status.branch.upstream.as_deref(), Some("origin/main"));

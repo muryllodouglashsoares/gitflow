@@ -1,6 +1,40 @@
 # GitFlow Desktop
 
-Aplicativo desktop (Tauri + React + TypeScript + Rust) para **operar repositórios Git locais** sem digitar comandos.
+Aplicativo desktop (Tauri + React + TypeScript + Rust) para **operar repositórios Git locais** sem digitar comandos,
+com revisão do que será feito antes de cada operação que altera o repositório.
+
+## O problema que resolve
+
+Operações como commit seletivo, sincronização, importação de arquivos e merge são fáceis de executar sem conferir o
+efeito. O GitFlow executa o **Git instalado no computador** por uma interface em que cada operação de escrita segue o
+mesmo caminho: **revisar → confirmar → o backend revalida o estado → executar → mostrar o resultado real lido do Git**.
+Se o repositório mudou entre a revisão e a confirmação, a operação é recusada sem efeito algum e o trabalho local é
+preservado. O objetivo é previsibilidade e segurança, e não substituir o Git nem esconder o que ele faz.
+
+## Principais funcionalidades
+
+| Área | O que faz |
+| --- | --- |
+| Leitura | Valida a pasta, mostra branch, estado, arquivos alterados e diffs (somente leitura). |
+| Branches e commits | Lista, cria e troca branches; commit seletivo com revisão do diff do que será registrado. |
+| Sincronização | Diagnóstico de upstream (sincronizada, adiantada, atrasada, divergente) e fetch, pull e push com confirmação do destino exato. |
+| Importação de ZIP | Inspeção sem extrair, plano revisável, branch de trabalho própria, gravação controlada, reversão e commit só dos arquivos importados. |
+| Merge | Prévia somente leitura, previsão de conflitos, confirmação explícita (específica para `main`/`master`). |
+
+## Tecnologias
+
+| Camada | Tecnologia |
+| --- | --- |
+| Interface | React 19, TypeScript (`strict`), Vite, Tailwind CSS 4 |
+| Aplicativo desktop | Tauri 2 |
+| Regras e execução do Git | Rust (crate `gitflow-git`, independente do Tauri) executando o `git` **sem shell** |
+| Testes | Vitest (frontend, com jsdom para os hooks) e `cargo test` com Git real, repositórios temporários e remotos bare |
+| Automação | GitHub Actions (CI e release) |
+
+A arquitetura e as decisões de integridade estão em [ARCHITECTURE.md](ARCHITECTURE.md); os riscos aceitos, em
+[SECURITY.md](SECURITY.md).
+
+## Escopo por fase
 
 - **Fase 1** (somente leitura): seleciona uma pasta, valida o repositório e mostra branch, estado, arquivos alterados e diffs.
 - **Fase 2** (operações locais): lista, cria e troca branches; seleciona explicitamente os arquivos de um commit,
@@ -512,9 +546,16 @@ Nenhuma funcionalidade nova foi adicionada.
 | Processos filhos | `git-core/tests/phase6_runner.rs` | No timeout, o Git **e o que ele iniciou** (hooks, `ssh`, filtros) são encerrados. |
 | Ambiente herdado | `git-core/tests/phase6_security.rs` | `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n` não podem fazer o Git do aplicativo executar programas. Cada teste tem **controle positivo** (o mesmo ambiente no Git cru executa o programa), para nunca passar de forma vazia. |
 | Importação de ZIP | `git-core/tests/phase4.rs` (final) | Entrada protegida por senha é bloqueada sem extrair nada; nomes com acento, espaço, japonês e emoji chegam ao disco, ao status e ao commit exatamente como no ZIP. |
-| Interação no frontend | `src/hooks/useCommitFlow.test.tsx`, `useMerge.test.tsx` | Envio duplicado, respostas fora de ordem, `STALE_REVIEW`, confirmação derrubada quando a prévia muda e troca de repositório durante uma operação. Usam `jsdom` e um harness mínimo (`src/test/renderHook.ts`). |
+| Envio revisado | `git-core/tests/phase6_push.rs` | O `push` só leva o commit que o usuário revisou: um commit novo ou um `--amend` depois da revisão é recusado (`StaleReview`) e nada chega ao remoto. |
+| Interação no frontend | `src/hooks/useCommitFlow.test.tsx`, `useMerge.test.tsx`, `useSync.test.tsx`, `useZipImport.test.tsx` | Envio duplicado, respostas fora de ordem, `STALE_REVIEW`, confirmação derrubada quando a prévia muda, confirmações obrigatórias antes de gravar e troca de repositório durante uma operação. Usam `jsdom` e um harness mínimo (`src/test/renderHook.ts`). |
 
 ### Defeitos encontrados e corrigidos
+
+0. **O envio (`push`) não detectava mudança depois da revisão.** Se surgisse um commit entre a revisão ("1 commit será enviado")
+   e a confirmação, ele também era enviado. `PushRequest` ganhou `expectedHeadOid`: o backend compara o commit atual com o revisado
+   **dentro da trava** e recusa com `StaleReview`. A importação de ZIP, que já conferia esse OID antes de chamar o envio, passou
+   a conferi-lo também dentro da trava (antes havia uma janela entre a checagem e o envio). O hook de sincronização falha fechado:
+   sem diagnóstico carregado, não envia.
 
 1. **Timeout deixava processos órfãos.** `Child::kill` só atingia o processo do Git. Agora o Git lidera um
    grupo de processos próprio (Unix) e o grupo inteiro é encerrado; no Windows usa-se `taskkill /T /F`.
@@ -544,10 +585,7 @@ npm run verify    # typecheck, testes do frontend, build, rustfmt/clippy e teste
   importação é simulada por injeção (`fail_after_files`), pois a verificação por permissão não funciona
   quando a suíte roda como administrador/root.
 - O crate Tauri (`src-tauri/src/commands.rs`) é uma camada fina sem testes próprios.
-- Hooks `useSync`, `useZipImport`, `useBranches` e `useRepositoryWorkspace` ainda não têm testes de interação.
-- **Envio (`push`) sem OID esperado.** Se surgir um commit local entre a revisão do envio e a confirmação,
-  o envio inclui esse commit. O envio nunca é forçado; corrigir exige mudar o contrato frontend/backend e
-  não foi feito sem decisão de produto.
+- Os hooks `useBranches` e `useRepositoryWorkspace` ainda não têm testes de interação.
 
 ## Fase 7 — Build e distribuição
 
@@ -563,7 +601,7 @@ npm run verify    # typecheck, testes do frontend, build, rustfmt/clippy e teste
 | Release | `.github/workflows/release.yml` | Só dispara por tag `vX.Y.Z` (ou `vX.Y.Z-sufixo`, marcada como pré-lançamento). Confere tag × versão e a seção do `CHANGELOG.md`, roda os testes, gera o instalador e cria a release como **rascunho**. |
 
 Só são usadas ações oficiais `actions/*` e a CLI `gh`, sem serviços pagos. As ações estão fixadas por versão principal
-(`@v4`), e não por commit; fixar por SHA é um endurecimento possível.
+(`@v7`, `@v6` e `@v8`, conforme a ação), e não por commit; fixar por SHA é um endurecimento possível.
 
 ### Como gerar uma release
 
@@ -586,7 +624,7 @@ Use um repositório e um remoto descartáveis. Registre o resultado de cada pass
 | # | Passo | Resultado |
 |---|---|---|
 | 1 | Instalar o `.exe` (conferindo o SHA-256) | **não executado** |
-| 2 | Iniciar pelo Menu Iniciar | **não executado** |
+| 2 | Iniciar pelo Menu Iniciar; a interface aparece **com estilos** (a CSP de produção não permite estilos inline) | **não executado** |
 | 3 | Disponibilidade do Git (com Git instalado: sem aviso; sem Git: tela orienta e *Verificar novamente* funciona) | **não executado** |
 | 4 | Abrir um repositório | **não executado** |
 | 5 | Consultar alterações e diffs | **não executado** |
@@ -605,6 +643,7 @@ Use um repositório e um remoto descartáveis. Registre o resultado de cada pass
   `actionlint` (com `shellcheck`); o `cargo test --workspace` em Linux; e o `cargo check` do `git-core` para Windows.
   Os workflows **nunca rodaram** no GitHub: o primeiro PR é o primeiro teste real.
 - O instalador **não é assinado** (SmartScreen avisará). Assinar exige um certificado, que é custo externo.
+- A CSP de produção foi endurecida (sem `'unsafe-inline'` em estilos) com base em evidência estática: não há `style=` no código nem no `dist`. **Isso não foi verificado em uma janela real**; o passo 2 do checklist cobre.
 - O nome "GitFlow Desktop" é provisório (veja `package.json`).
 - Não há atualização automática: atualizar é instalar a versão nova por cima.
 - Os 3 testes que dependem de hooks do Git precisam passar no CI; neste ambiente de desenvolvimento eles não puderam ser validados.

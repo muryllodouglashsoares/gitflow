@@ -9,12 +9,16 @@ com conteúdo: o fluxo de release (`.github/workflows/release.yml`) falha sem el
 ### Adicionado
 - Fase 7: empacotamento de produção do Windows (instalador NSIS por usuário, sem exigir administrador),
   workflows de CI e de release no GitHub Actions e verificação de consistência de versão
-  (`npm run version:check`).
+  (`npm run version:check`). Ações do GitHub atualizadas para as versões em Node 24.
 - Fase 6: testes de concorrência real, de revisão desatualizada, de processos filhos, de segurança do
   ambiente, de ZIP e de interação dos hooks do frontend; `npm run verify` e `npm run lint:rust`.
 - `SECURITY.md` com modelo de ameaça e riscos aceitos.
 
 ### Corrigido
+- O envio (`push`) pela aba Sincronização enviava também um commit criado depois da revisão. `PushRequest.expectedHeadOid`
+  faz o backend recusar (`StaleReview`) se a branch mudou; a importação de ZIP passou a conferir o OID dentro da trava.
+- Testes de integração falhavam no Windows: caminhos `\\?\` (de `fs::canonicalize`) comparados com o caminho que o
+  aplicativo devolve e passados ao `git clone`, e um nome de arquivo com `*` (proibido no Windows).
 - Timeout do Git deixava processos iniciados por ele (hooks, `ssh`, filtros) rodando em segundo plano.
   Agora o Git e a árvore de processos são encerrados.
 - O Git do aplicativo podia executar programas definidos por `GIT_CONFIG_COUNT`/`GIT_CONFIG_KEY_n`/
@@ -23,6 +27,7 @@ com conteúdo: o fluxo de release (`.github/workflows/release.yml`) falha sem el
 - Texto da tela inicial afirmava que o aplicativo "apenas lê informações".
 
 ### Segurança
+- CSP de produção sem `'unsafe-inline'` em `style-src`.
 - Dependência de desenvolvimento `vite` atualizada (RCE no servidor de desenvolvimento; não afetava o
   aplicativo empacotado).
 

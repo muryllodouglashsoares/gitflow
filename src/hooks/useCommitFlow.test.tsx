@@ -7,10 +7,11 @@
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deferred, renderHook } from "../test/renderHook";
+import { makeRunExclusive } from "../test/runExclusive";
 import { gitService } from "../services/gitService";
 import type { CommitResult, CommitReview, FileEntry, RepositoryStatus } from "../types/git";
 import { useCommitFlow } from "./useCommitFlow";
-import type { RunExclusive, StatusState } from "./useRepositoryWorkspace";
+import type { StatusState } from "./useRepositoryWorkspace";
 
 vi.mock("../services/gitService", async (importOriginal) => {
   const original = await importOriginal<typeof import("../services/gitService")>();
@@ -69,14 +70,7 @@ const commitResult: CommitResult = {
   summary: null,
 };
 
-const runExclusive: RunExclusive = async (_label, job) => {
-  try {
-    return { ok: true, value: await job() };
-  } catch (error) {
-    const { errorFrom } = await import("../services/gitService");
-    return { ok: false, error: errorFrom(error) };
-  }
-};
+const runExclusive = makeRunExclusive();
 
 interface Props {
   repoPath: string | null;

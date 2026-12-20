@@ -1590,6 +1590,9 @@ pub fn push_import_branch(git: &Git, request: &PushImportRequest) -> Result<Push
             repo_path: request.repo_path.clone(),
             target: request.target.clone(),
             confirm_protected_branch: request.confirm_protected_branch,
+            // A conferência acima é só uma recusa antecipada; esta é a que vale, feita dentro da
+            // trava do repositório, sem janela entre verificar e enviar.
+            expected_head_oid: Some(expected.clone()),
         },
     )?;
 

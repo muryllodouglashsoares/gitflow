@@ -78,8 +78,9 @@ operação de escrita. Esconder um botão não protege nada. Exemplo: a confirma
 exigida no backend (`merge.rs`), não só na tela.
 
 **3. Revisão com identidade do estado (`StaleReview`).** O commit usa um *fingerprint* (conteúdo dos arquivos
-selecionados, branch e HEAD) e o merge usa um *token* do que foi apresentado. Se algo mudou entre revisar e confirmar,
-a operação é recusada sem efeito e o usuário revisa de novo. Provado por testes em `phase2`, `phase5` e `phase6_stale`.
+selecionados, branch e HEAD), o merge usa um *token* do que foi apresentado e o envio compara o commit revisado
+(`expectedHeadOid`). Se algo mudou entre revisar e confirmar,
+a operação é recusada sem efeito e o usuário revisa de novo. Provado por testes em `phase2`, `phase5`, `phase6_stale` e `phase6_push`.
 
 **4. Exclusão mútua por repositório, dentro do processo.** `lock.rs` impede duas operações de escrita simultâneas no
 mesmo repositório (`RepositoryBusy`). Provado com threads reais em `phase6_concurrency`. **Limite conhecido:** não

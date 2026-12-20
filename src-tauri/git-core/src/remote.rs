@@ -179,6 +179,12 @@ pub struct PushRequest {
     /// Confirmação adicional exigida quando o destino é `main` ou `master`.
     #[serde(default)]
     pub confirm_protected_branch: bool,
+    /// Commit mais recente da branch local que o usuário viu ao revisar o envio. Se informado e a
+    /// branch estiver em outro commit quando o envio executar (um commit novo, um reset, uma troca
+    /// por fora do aplicativo), o envio é recusado com `StaleReview`: o que seria enviado não é o
+    /// que foi revisado. A comparação acontece dentro da trava do repositório.
+    #[serde(default)]
+    pub expected_head_oid: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -917,6 +923,15 @@ pub fn push_branch(git: &Git, request: &PushRequest) -> Result<PushResult> {
     let sync = read_sync_status(git, &root)?;
     ensure_usable_upstream(&sync, "enviar commits")?;
     let upstream = verify_target(&sync, &request.target)?;
+    if let Some(expected) = request.expected_head_oid.as_deref() {
+        if sync.head_oid.as_deref() != Some(expected) {
+            return Err(GitError::new(
+                ErrorCode::StaleReview,
+                "A branch mudou desde que você revisou o envio (há outro commit ou ela foi alterada). \
+                 Nada foi enviado. Revise os commits novamente.",
+            ));
+        }
+    }
     let status = get_status(git, &root_text)?;
     let pushed_commits = ensure_push_allowed(&sync, &status)?;
 

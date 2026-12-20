@@ -282,6 +282,7 @@ fn every_write_operation_is_refused_while_the_repository_is_busy_and_changes_not
                         repo_path: p.clone(),
                         target: target("feature", "feature"),
                         confirm_protected_branch: false,
+                        expected_head_oid: None,
                     },
                 )),
             ),
@@ -626,6 +627,7 @@ fn racing_mixed_operations_leave_the_repository_consistent() {
                         repo_path: path.clone(),
                         target: target("feature", "feature"),
                         confirm_protected_branch: false,
+                        expected_head_oid: None,
                     },
                 )),
                 _ => error_code(merge_branches(

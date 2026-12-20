@@ -347,6 +347,11 @@ export interface PushRequest {
   repoPath: string;
   target: SyncTarget;
   confirmProtectedBranch: boolean;
+  /**
+   * Commit mais recente da branch local que o usuário viu ao revisar o envio. O backend recusa
+   * (`STALE_REVIEW`) se a branch já estiver em outro commit; `null` desliga a conferência.
+   */
+  expectedHeadOid: string | null;
 }
 
 export interface PushResult {

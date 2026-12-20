@@ -76,11 +76,22 @@ fn commit_all(dir: &Path, message: &str) {
     git(dir, &["commit", "-q", "-m", message]);
 }
 
+/// No Windows, `fs::canonicalize` devolve o caminho "verbatim" (`\\?\C:\...`). O aplicativo remove
+/// esse prefixo de propósito (veja `strip_verbatim_prefix`) e o Git não o aceita como URL de
+/// remoto, então os testes trabalham com a forma comum, a mesma que o aplicativo devolve.
+fn plain_path(path: &Path) -> String {
+    let text = path.to_string_lossy().into_owned();
+    if let Some(rest) = text.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = text.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        text
+    }
+}
+
 fn root_of(dir: &TempDir) -> String {
-    fs::canonicalize(dir.path())
-        .unwrap()
-        .to_string_lossy()
-        .into_owned()
+    plain_path(&fs::canonicalize(dir.path()).unwrap())
 }
 
 fn locate() -> Git {
@@ -429,10 +440,7 @@ fn invalid_repository_is_rejected() {
     let err = preview_merge(
         &locate(),
         &MergePreviewRequest {
-            repo_path: fs::canonicalize(dir.path())
-                .unwrap()
-                .to_string_lossy()
-                .into_owned(),
+            repo_path: root_of(&dir),
             source: "a".into(),
             target: "b".into(),
         },
@@ -443,10 +451,7 @@ fn invalid_repository_is_rejected() {
     let err = merge_branches(
         &locate(),
         &MergeRequest {
-            repo_path: fs::canonicalize(dir.path())
-                .unwrap()
-                .to_string_lossy()
-                .into_owned(),
+            repo_path: root_of(&dir),
             source: "a".into(),
             target: "b".into(),
             token: "x".into(),

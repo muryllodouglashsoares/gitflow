@@ -7,9 +7,9 @@
 import { act } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { deferred, renderHook } from "../test/renderHook";
+import { makeRunExclusive } from "../test/runExclusive";
 import { gitService } from "../services/gitService";
 import type { BranchList, MergePreview, MergeResult } from "../types/git";
-import type { RunExclusive } from "./useRepositoryWorkspace";
 import { useMerge } from "./useMerge";
 
 vi.mock("../services/gitService", async (importOriginal) => {
@@ -86,25 +86,6 @@ const mergeResult: MergeResult = {
     operation: null,
   },
 };
-
-/** Mesma regra do `runExclusive` de `useRepositoryWorkspace`: recusa se outra operação roda. */
-function makeRunExclusive(): RunExclusive {
-  let running = false;
-  return async (_label, job) => {
-    if (running) {
-      return { ok: false, error: { code: "REPOSITORY_BUSY", message: "Outra operação em andamento." } };
-    }
-    running = true;
-    try {
-      return { ok: true, value: await job() };
-    } catch (error) {
-      const { errorFrom } = await import("../services/gitService");
-      return { ok: false, error: errorFrom(error) };
-    } finally {
-      running = false;
-    }
-  };
-}
 
 interface Props {
   repoPath: string | null;

@@ -147,16 +147,21 @@ export function useSync(
     [repoPath, run],
   );
 
+  // O commit que o usuário está vendo no diagnóstico é o que ele revisou: o envio só prossegue
+  // se a branch ainda estiver nele.
+  const reviewedHeadOid = diag.key === repoPath ? (diag.data?.headOid ?? null) : null;
+
   const push = useCallback(
     (target: SyncTarget, confirmProtectedBranch: boolean) => {
-      if (!repoPath) return;
+      // Sem um diagnóstico carregado não há o que "revisar": a proteção falha fechada.
+      if (!repoPath || reviewedHeadOid === null) return;
       void run(repoPath, "push", () =>
         gitService
-          .pushBranch({ repoPath, target, confirmProtectedBranch })
+          .pushBranch({ repoPath, target, confirmProtectedBranch, expectedHeadOid: reviewedHeadOid })
           .then((result): SyncOpResult => ({ kind: "push", result })),
       );
     },
-    [repoPath, run],
+    [repoPath, run, reviewedHeadOid],
   );
 
   const visible: SyncDiagnosis =

@@ -13,7 +13,7 @@ de commit e identificadores. Não há operação que execute código arbitrário
 
 | Origem | Confiança | Tratamento |
 |---|---|---|
-| Interface (webview) | Não confiável para decidir o que executar | Backend revalida repositório, branches, nomes e revisão em toda operação de escrita; CSP com `script-src 'self'` (os estilos permitem `'unsafe-inline'`); permissões Tauri listadas comando a comando. |
+| Interface (webview) | Não confiável para decidir o que executar | Backend revalida repositório, branches, nomes e revisão em toda operação de escrita; CSP com `default-src 'self'`, `script-src 'self'` e `style-src 'self'` (sem `'unsafe-inline'`; só a CSP de desenvolvimento o permite, por causa do Vite); permissões Tauri listadas comando a comando. |
 | Conteúdo de ZIP | Não confiável | Caminhos validados sem tocar o disco (traversal, nomes reservados do Windows, `.git`, `.gitmodules`, colisões por caixa/Unicode), symlinks e entradas protegidas por senha bloqueados, limites de tamanho, quantidade e razão de compressão. Gravação via arquivo temporário com diário de recuperação. |
 | Ambiente do processo | Parcialmente confiável | O runner remove `GIT_DIR`, `GIT_WORK_TREE`, `GIT_EXTERNAL_DIFF`, `GIT_CONFIG_PARAMETERS` e `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n`, entre outras. Autenticação do usuário (`GIT_SSH_COMMAND`, `GIT_ASKPASS`, agente SSH, Git Credential Manager) é herdada **de propósito**: o aplicativo não armazena credenciais. |
 | Repositório aberto (`.git/config`, hooks) | **Confiável, por definição do Git** | Veja "Riscos aceitos". |
@@ -21,6 +21,7 @@ de commit e identificadores. Não há operação que execute código arbitrário
 ## Garantias verificadas por teste
 
 - Operações de escrita são mutuamente exclusivas por repositório (`phase6_concurrency.rs`).
+- O envio só leva o commit revisado, conferido dentro da trava (`phase6_push.rs`).
 - Commit e merge são recusados quando o repositório muda depois da revisão (`phase2.rs`, `phase5.rs`, `phase6_stale.rs`).
 - Credenciais em URLs e cabeçalhos são removidas de mensagens de erro e detalhes (`remote.rs`).
 - Leitura nunca executa programas de configuração (`diff.external`, `core.fsmonitor`); `diff` usa `--no-ext-diff --no-textconv`.
