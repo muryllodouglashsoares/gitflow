@@ -1,0 +1,67 @@
+# Gera o instalador Windows (NSIS) e o arquivo de hashes SHA-256.
+# Reutilizado pelo CI (verifica que o empacotamento funciona) e pela release (gera o artefato oficial).
+name: Pacote Windows
+
+on:
+  workflow_call:
+    inputs:
+      retention-days:
+        description: Dias de retenção do artefato no GitHub Actions
+        type: number
+        default: 7
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: windows-package-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: windows-package-
+
+      - name: Instalar dependências do frontend
+        run: npm ci
+
+      - name: Gerar o instalador (NSIS)
+        run: npm run tauri:build
+
+      - name: Nomear o instalador e calcular o SHA-256
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          shopt -s nullglob
+          found=(src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if [ "${#found[@]}" -ne 1 ]; then
+            echo "Esperava exatamente 1 instalador NSIS, encontrei ${#found[@]}." >&2
+            exit 1
+          fi
+          mkdir -p release
+          # Sem espaços no nome: o GitHub os troca por pontos nos arquivos da release, o que
+          # quebraria a correspondência com o SHA256SUMS.txt.
+          cp "${found[0]}" "release/GitFlow-Desktop_${VERSION}_x64-setup.exe"
+          (cd release && sha256sum -- *.exe > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: instalador-windows
+          path: release/*
+          if-no-files-found: error
+          retention-days: ${{ inputs.retention-days }}

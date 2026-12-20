@@ -64,8 +64,9 @@ export function WelcomeScreen({
         </Button>
 
         <p className="mt-4 text-xs text-muted">
-          O GitFlow Desktop usa o Git instalado no seu computador. Nesta versão ele apenas lê informações:
-          nenhum arquivo ou histórico é alterado.
+          O GitFlow Desktop usa o Git instalado no seu computador. Abrir um repositório apenas lê informações:
+          commits, branches, sincronização, importação de ZIP e merges só acontecem depois que você revisa e
+          confirma cada operação.
         </p>
       </div>
     </div>

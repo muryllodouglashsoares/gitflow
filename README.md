@@ -1,4 +1,4 @@
-# GitFlow Desktop Fase 5
+# GitFlow Desktop
 
 Aplicativo desktop (Tauri + React + TypeScript + Rust) para **operar repositórios Git locais** sem digitar comandos.
 
@@ -16,7 +16,46 @@ Aplicativo desktop (Tauri + React + TypeScript + Rust) para **operar repositóri
   verdadeiro lido do Git. **Não há** resolução visual de conflitos, pull requests, proteção de branches no GitHub nem
   armazenamento de credenciais.
 
-## Início rápido (Windows)
+## Instalação (usuário final, Windows)
+
+> **Estado desta distribuição:** o empacotamento está configurado e automatizado, mas o instalador **ainda não foi
+> validado em um Windows limpo** (veja "Validação em ambiente limpo" na Fase 7). Não há release publicada até que essa
+> validação seja feita e registrada.
+
+**Requisitos para usar** (não para desenvolver):
+
+| Item | Observação |
+| --- | --- |
+| Windows 10 ou 11, 64 bits | Instalador x64. |
+| [Git for Windows](https://git-scm.com/download/win) | **Não vem junto com o GitFlow.** Precisa estar no PATH ou em `Program Files\Git`. O `iniciar.bat` exige 2.25 ou mais recente; recomenda-se 2.38+, que habilita a previsão de conflitos no merge (sem ela o merge continua funcionando, apenas sem a previsão). O aplicativo não verifica uma versão mínima. |
+| WebView2 Runtime | Já vem no Windows 11. Se faltar, o instalador o baixa (precisa de internet nessa hora). |
+
+**Instalar**
+
+1. Baixe `GitFlow-Desktop_X.Y.Z_x64-setup.exe` e `SHA256SUMS.txt` na página de Releases do repositório.
+2. Confira o hash. No PowerShell, na pasta do download: `Get-FileHash .\GitFlow-Desktop_X.Y.Z_x64-setup.exe -Algorithm SHA256`
+   deve mostrar o mesmo valor de `SHA256SUMS.txt`.
+3. Execute o instalador. A instalação é **por usuário** e não exige administrador.
+4. O instalador **não é assinado**: o Windows SmartScreen pode avisar "O Windows protegeu o computador". Se o hash
+   confere, use *Mais informações → Executar assim mesmo*.
+
+**Iniciar e verificar a instalação:** abra "GitFlow Desktop" pelo Menu Iniciar. A tela inicial não deve mostrar
+"Git não disponível". Em seguida, *Selecionar pasta do repositório* e escolha um repositório de teste.
+
+**Problemas comuns**
+
+| Sintoma | O que fazer |
+| --- | --- |
+| "Git não disponível" | Instale o Git for Windows e clique em *Verificar novamente*. Um Git instalado no local padrão é encontrado sem reiniciar; se ainda assim não aparecer (Git em outro local ou PATH alterado), feche e abra o aplicativo. |
+| Janela em branco ou erro de WebView2 | Instale o [WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/) e abra de novo. |
+| SmartScreen bloqueia | Veja o passo 4 acima. Só prossiga se o hash do instalador confere. |
+| Push ou fetch pedem credenciais | O aplicativo **não guarda credenciais**: ele usa o que o Git já tem (Git Credential Manager, agente SSH). Autentique uma vez pelo terminal ou pelo Git Credential Manager. |
+
+**Atualizar:** execute o instalador da versão nova; ele substitui a versão instalada (comportamento padrão do
+instalador NSIS do Tauri, **ainda não validado aqui**). Seus repositórios não são tocados. **Desinstalar:** *Configurações →
+Aplicativos*.
+
+## Início rápido (desenvolvimento, Windows)
 
 Dê **duplo clique em `iniciar.bat`** (na raiz do projeto). Ele abre um terminal que:
 
@@ -28,7 +67,7 @@ Dê **duplo clique em `iniciar.bat`** (na raiz do projeto). Ele abre um terminal
 Na primeira execução a instalação e a compilação do Rust levam vários minutos. Se o instalador pedir reinicialização,
 reinicie o Windows e abra o `iniciar.bat` de novo. Requer internet na primeira vez e o `winget` (Windows 10 1809+ / 11).
 
-## Requisitos (Windows 10/11)
+## Requisitos para desenvolver (Windows 10/11)
 
 | Item (instalados automaticamente pelo `iniciar.bat`) | Observação |
 | --- | --- |
@@ -43,13 +82,14 @@ reinicie o Windows e abra o `iniciar.bat` de novo. Requer internet na primeira v
 ```bash
 npm install            # instala dependências do frontend e a CLI do Tauri
 npm run tauri:dev      # executa o aplicativo em desenvolvimento (abre a janela desktop)
-npm run tauri:build    # compila o aplicativo (Fase 1 não gera instalador: bundle.active = false)
+npm run tauri:build    # compila o aplicativo e gera o instalador NSIS (Windows): src-tauri/target/release/bundle/nsis/
 
 npm run typecheck      # TypeScript
 npm run build          # typecheck + build do frontend (dist/)
 npm test               # testes do frontend (vitest)
 npm run test:rust      # testes do backend (cargo test; exige Git instalado)
 npm run lint:rust      # rustfmt --check e clippy -D warnings no git-core
+npm run version:check  # versão igual em package.json, Cargo.toml, locks e (opcional) na tag: npm run version:check -- v0.2.0
 npm run verify         # tudo acima, em sequência: o que deve passar antes de abrir um PR
 ```
 
@@ -509,6 +549,66 @@ npm run verify    # typecheck, testes do frontend, build, rustfmt/clippy e teste
   o envio inclui esse commit. O envio nunca é forçado; corrigir exige mudar o contrato frontend/backend e
   não foi feito sem decisão de produto.
 
+## Fase 7 — Build e distribuição
+
+### O que está configurado
+
+| Item | Onde | Observação |
+|---|---|---|
+| Instalador Windows | `src-tauri/tauri.conf.json` (`bundle`) | NSIS, instalação **por usuário** (sem administrador), idiomas pt-BR e inglês. O schema foi validado contra o do Tauri. |
+| WebView2 | `bundle.windows.webviewInstallMode` | `downloadBootstrapper`: o instalador baixa o runtime só se faltar. |
+| Git | (não embutido) | O Git for Windows é dependência de **execução** e não vai no instalador; o aplicativo detecta a falta e orienta (tela inicial). |
+| Versão | `package.json` | Fonte única do instalador (`tauri.conf.json` aponta para ele). `npm run version:check` exige a mesma versão em `package.json`, `package-lock.json`, os dois `Cargo.toml` e o `Cargo.lock`. |
+| CI | `.github/workflows/ci.yml` | Em PRs e na branch principal: versões, typecheck, testes do frontend, build, `npm audit`, rustfmt/clippy, testes Rust do workspace em Linux **e Windows**, e geração do instalador. Não publica nada. |
+| Release | `.github/workflows/release.yml` | Só dispara por tag `vX.Y.Z` (ou `vX.Y.Z-sufixo`, marcada como pré-lançamento). Confere tag × versão e a seção do `CHANGELOG.md`, roda os testes, gera o instalador e cria a release como **rascunho**. |
+
+Só são usadas ações oficiais `actions/*` e a CLI `gh`, sem serviços pagos. As ações estão fixadas por versão principal
+(`@v4`), e não por commit; fixar por SHA é um endurecimento possível.
+
+### Como gerar uma release
+
+1. Atualize a versão: `npm version X.Y.Z --no-git-tag-version`, edite `version` em `src-tauri/Cargo.toml` e
+   `src-tauri/git-core/Cargo.toml`, rode `cargo check --manifest-path src-tauri/Cargo.toml` (atualiza o `Cargo.lock`) e
+   confira com `npm run version:check`.
+2. No `CHANGELOG.md`, mova o conteúdo de `[Unreleased]` para uma seção `## [X.Y.Z] - AAAA-MM-DD`.
+3. Rode `npm run verify` e abra o PR; o CI precisa estar verde.
+4. Depois do merge: `git tag vX.Y.Z && git push origin vX.Y.Z`.
+5. O workflow gera o **rascunho** da release com o instalador e o `SHA256SUMS.txt`.
+6. Valide o instalador em um Windows limpo (checklist abaixo). Só então **publique o rascunho**.
+
+Para gerar o instalador localmente (Windows, com os requisitos de desenvolvimento): `npm run tauri:build`.
+
+### Validação em ambiente limpo (Windows)
+
+Um instalador gerado não está validado até ser executado em uma máquina ou VM Windows **sem** o ambiente de desenvolvimento.
+Use um repositório e um remoto descartáveis. Registre o resultado de cada passo.
+
+| # | Passo | Resultado |
+|---|---|---|
+| 1 | Instalar o `.exe` (conferindo o SHA-256) | **não executado** |
+| 2 | Iniciar pelo Menu Iniciar | **não executado** |
+| 3 | Disponibilidade do Git (com Git instalado: sem aviso; sem Git: tela orienta e *Verificar novamente* funciona) | **não executado** |
+| 4 | Abrir um repositório | **não executado** |
+| 5 | Consultar alterações e diffs | **não executado** |
+| 6 | Criar branch | **não executado** |
+| 7 | Commit seletivo | **não executado** |
+| 8 | Sincronização remota (fetch, pull, push) | **não executado** |
+| 9 | Merge em repositório descartável | **não executado** |
+| 10 | Importação de ZIP | **não executado** |
+| 11 | Atualização por cima de uma versão anterior e desinstalação | **não executado** |
+
+### Limitações conhecidas desta fase
+
+- **Nada disto foi executado no Windows.** O instalador não foi gerado nem instalado por mim: o ambiente de
+  desenvolvimento deste trabalho é Linux. O que foi verificado: o `tauri.conf.json` contra o schema oficial; que o
+  build script do Tauri lê o `version` do `package.json` (e falha se o caminho for inválido); os workflows com
+  `actionlint` (com `shellcheck`); o `cargo test --workspace` em Linux; e o `cargo check` do `git-core` para Windows.
+  Os workflows **nunca rodaram** no GitHub: o primeiro PR é o primeiro teste real.
+- O instalador **não é assinado** (SmartScreen avisará). Assinar exige um certificado, que é custo externo.
+- O nome "GitFlow Desktop" é provisório (veja `package.json`).
+- Não há atualização automática: atualizar é instalar a versão nova por cima.
+- Os 3 testes que dependem de hooks do Git precisam passar no CI; neste ambiente de desenvolvimento eles não puderam ser validados.
+
 ## Validação manual da Fase 2
 
 1. `npm run tauri:dev`, abra um repositório de teste (crie um com `git init` numa pasta descartável).
@@ -524,6 +624,6 @@ npm run verify    # typecheck, testes do frontend, build, rustfmt/clippy e teste
 ## Fora do escopo (próximas fases)
 
 resolução visual de conflitos e cancelamento de merge pela interface, pull requests, proteção de branches no GitHub, sistema próprio de
-autenticação, testes/robustez como fase independente (Fase 6), exclusão de arquivos por importação (se vier a existir, será um fluxo separado, com prévia e confirmação),
-instalador/publicação.
+autenticação, exclusão de arquivos por importação (se vier a existir, será um fluxo separado, com prévia e confirmação),
+atualização automática e assinatura de código do instalador.
 A navegação lateral (`NavId`) e `App.tsx` já têm o ponto de extensão.

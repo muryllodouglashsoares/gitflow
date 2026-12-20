@@ -11,7 +11,8 @@
     "test": "vitest run",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml --workspace",
     "lint:rust": "cargo fmt --manifest-path src-tauri/Cargo.toml --all -- --check && cargo clippy --manifest-path src-tauri/Cargo.toml -p gitflow-git --all-targets -- -D warnings",
-    "verify": "npm run typecheck && npm test && npm run build && npm run lint:rust && npm run test:rust",
+    "version:check": "node scripts/check-version.mjs",
+    "verify": "npm run version:check && npm run typecheck && npm test && npm run build && npm run lint:rust && npm run test:rust",
     "tauri": "tauri",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build"

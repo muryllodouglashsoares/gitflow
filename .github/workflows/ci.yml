@@ -1,0 +1,96 @@
+# Integração contínua: roda em Pull Requests e em atualizações da branch principal.
+# Não publica nada. O instalador gerado aqui serve só para conferir que o empacotamento funciona.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, master]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Versões consistentes
+        run: npm run version:check
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Testes
+        run: npm test
+      - name: Build de produção do frontend
+        run: npm run build
+      - name: Vulnerabilidades conhecidas (alta ou crítica)
+        run: npm audit --audit-level=high
+
+  rust:
+    name: Rust (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Dependências do sistema (Tauri no Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev \
+            librsvg2-dev libsoup-3.0-dev pkg-config
+
+      - name: Toolchain Rust estável
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+          rustc --version
+          git --version
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            src-tauri/target
+          key: rust-${{ runner.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: rust-${{ runner.os }}-
+
+      # O build do crate Tauri exige a pasta `dist` (frontendDist).
+      - run: npm ci
+      - run: npm run build
+
+      - name: Formatação e clippy
+        if: runner.os == 'Linux'
+        run: npm run lint:rust
+
+      - name: Testes Rust (workspace completo)
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --workspace
+
+  instalador:
+    name: Instalador Windows
+    needs: [frontend, rust]
+    uses: ./.github/workflows/_package-windows.yml
+    with:
+      retention-days: 7

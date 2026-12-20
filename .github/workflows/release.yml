@@ -1,0 +1,88 @@
+# Release: disparada SOMENTE por uma tag de versão (vX.Y.Z), nunca por um commit qualquer.
+#
+# Fluxo: confere que a tag bate com a versão do produto e que o CHANGELOG tem a seção da versão,
+# roda a verificação completa, gera o instalador e cria a release como RASCUNHO.
+# A publicação é manual: depois de instalar e validar o instalador em um Windows limpo
+# (checklist no README), uma pessoa publica o rascunho no GitHub.
+name: Release
+
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+", "v[0-9]+.[0-9]+.[0-9]+-*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verificar:
+    name: Verificar tag e qualidade
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: A tag corresponde à versão do produto
+        run: node scripts/check-version.mjs "${GITHUB_REF_NAME}"
+
+      - name: O CHANGELOG tem a seção desta versão
+        run: node scripts/release-notes.mjs "${GITHUB_REF_NAME}" > /dev/null
+
+      - name: Toolchain Rust estável
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+          rustup default stable
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Testes Rust (workspace completo)
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml --workspace
+
+  instalador:
+    name: Instalador Windows
+    needs: verificar
+    uses: ./.github/workflows/_package-windows.yml
+    with:
+      retention-days: 30
+
+  rascunho:
+    name: Criar rascunho da release
+    needs: instalador
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: instalador-windows
+          path: release
+
+      - name: Criar a release como rascunho
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          node scripts/release-notes.mjs "$TAG" > notas.md
+          flags=(--draft --verify-tag --title "GitFlow Desktop ${TAG}" --notes-file notas.md)
+          # Versões com sufixo (v1.0.0-rc.1) são marcadas como pré-lançamento.
+          if [[ "$TAG" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "${flags[@]}" release/*
