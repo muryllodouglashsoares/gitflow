@@ -15,7 +15,10 @@ use tempfile::TempDir;
 fn isolate_git_config() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        std::env::set_var("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" });
+        std::env::set_var(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        );
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
     });
 }
@@ -42,7 +45,12 @@ fn run_git(dir: &Path, args: &[&str]) {
 
 fn git_out(dir: &Path, args: &[&str]) -> String {
     let out = git_cmd(dir, args);
-    assert!(out.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {:?}: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -54,7 +62,10 @@ struct Env {
 
 fn env() -> Env {
     isolate_git_config();
-    let dir = tempfile::Builder::new().prefix("gitflow-fase6-stale-").tempdir().unwrap();
+    let dir = tempfile::Builder::new()
+        .prefix("gitflow-fase6-stale-")
+        .tempdir()
+        .unwrap();
     run_git(dir.path(), &["init", "-q", "-b", "main"]);
     run_git(dir.path(), &["config", "user.name", "Teste"]);
     run_git(dir.path(), &["config", "user.email", "teste@example.com"]);
@@ -64,7 +75,9 @@ fn env() -> Env {
     run_git(dir.path(), &["add", "-A"]);
     run_git(dir.path(), &["commit", "-q", "-m", "base"]);
     let git = Git::locate().expect("Git não localizado");
-    let path = open_repository(&git, dir.path().to_str().unwrap()).unwrap().path;
+    let path = open_repository(&git, dir.path().to_str().unwrap())
+        .unwrap()
+        .path;
     Env { dir, path, git }
 }
 
@@ -73,7 +86,10 @@ fn reviewed_commit(env: &Env) -> CommitRequest {
     fs::write(env.dir.path().join("a.txt"), "revisado\n").unwrap();
     let review = prepare_commit_review(
         &env.git,
-        &ReviewRequest { repo_path: env.path.clone(), files: vec!["a.txt".into()] },
+        &ReviewRequest {
+            repo_path: env.path.clone(),
+            files: vec!["a.txt".into()],
+        },
     )
     .unwrap();
     CommitRequest {
@@ -102,13 +118,20 @@ fn commit_is_refused_when_head_moved_after_the_review() {
 
     let err = create_commit(&env.git, &request).unwrap_err();
     assert_eq!(err.code, ErrorCode::StaleReview);
-    assert_eq!(head(&env), external_head, "nenhum commit novo pode ter sido criado");
+    assert_eq!(
+        head(&env),
+        external_head,
+        "nenhum commit novo pode ter sido criado"
+    );
     assert_eq!(
         fs::read_to_string(env.dir.path().join("a.txt")).unwrap(),
         "revisado\n",
         "o trabalho do usuário precisa ser preservado"
     );
-    assert_eq!(git_out(env.dir.path(), &["status", "--porcelain"]), "M a.txt");
+    assert_eq!(
+        git_out(env.dir.path(), &["status", "--porcelain"]),
+        "M a.txt"
+    );
 }
 
 #[test]
@@ -123,8 +146,15 @@ fn commit_is_refused_when_the_active_branch_changed_after_the_review() {
     let err = create_commit(&env.git, &request).unwrap_err();
     assert_eq!(err.code, ErrorCode::StaleReview);
     assert_eq!(head(&env), main_head);
-    assert_eq!(git_out(env.dir.path(), &["rev-parse", "main"]), main_head, "main não pode andar");
-    assert_eq!(git_out(env.dir.path(), &["status", "--porcelain"]), "M a.txt");
+    assert_eq!(
+        git_out(env.dir.path(), &["rev-parse", "main"]),
+        main_head,
+        "main não pode andar"
+    );
+    assert_eq!(
+        git_out(env.dir.path(), &["status", "--porcelain"]),
+        "M a.txt"
+    );
 }
 
 #[test]
@@ -138,8 +168,14 @@ fn commit_is_refused_when_the_reviewed_file_was_deleted_after_the_review() {
     let err = create_commit(&env.git, &request).unwrap_err();
     assert_eq!(err.code, ErrorCode::StaleReview);
     assert_eq!(head(&env), before);
-    assert!(!env.dir.path().join("a.txt").exists(), "o arquivo não pode ser recriado pelo commit");
-    assert_eq!(git_out(env.dir.path(), &["status", "--porcelain"]), "D a.txt");
+    assert!(
+        !env.dir.path().join("a.txt").exists(),
+        "o arquivo não pode ser recriado pelo commit"
+    );
+    assert_eq!(
+        git_out(env.dir.path(), &["status", "--porcelain"]),
+        "D a.txt"
+    );
 }
 
 #[test]
@@ -160,6 +196,10 @@ fn commit_is_refused_when_the_reviewed_change_was_undone_after_the_review() {
         "código inesperado: {:?}",
         err.code
     );
-    assert_eq!(head(&env), before, "não pode surgir commit vazio nem diferente do revisado");
+    assert_eq!(
+        head(&env),
+        before,
+        "não pode surgir commit vazio nem diferente do revisado"
+    );
     assert_eq!(git_out(env.dir.path(), &["status", "--porcelain"]), "");
 }

@@ -560,7 +560,14 @@ pub fn create_commit(git: &Git, request: &CommitRequest) -> Result<CommitResult>
     let summary = git
         .run(
             Some(&root),
-            &["diff-tree", "--root", "--no-commit-id", "--shortstat", "-M", "HEAD"],
+            &[
+                "diff-tree",
+                "--root",
+                "--no-commit-id",
+                "--shortstat",
+                "-M",
+                "HEAD",
+            ],
             &read_opts(),
         )
         .ok()
@@ -591,7 +598,12 @@ pub fn create_commit(git: &Git, request: &CommitRequest) -> Result<CommitResult>
 /// Desfaz o `--intent-to-add` dos arquivos novos quando o commit não aconteceu, devolvendo-os
 /// ao estado "não rastreado". Só age se o HEAD não mudou (nenhum commit foi criado) e só em
 /// caminhos que eram não rastreados, portanto nunca remove trabalho já preparado.
-fn rollback_intent_to_add(git: &Git, root: &Path, untracked: &[&str], head_before: &Option<String>) {
+fn rollback_intent_to_add(
+    git: &Git,
+    root: &Path,
+    untracked: &[&str],
+    head_before: &Option<String>,
+) {
     if untracked.is_empty() {
         return;
     }
@@ -692,8 +704,14 @@ mod tests {
         assert!(validate_commit_message("   \n\t ").is_err());
         assert!(validate_commit_message("a\0b").is_err());
         assert!(validate_commit_message(&"x".repeat(MAX_MESSAGE_CHARS + 1)).is_err());
-        assert_eq!(validate_commit_message("  ajusta tela \n\n").unwrap(), "ajusta tela");
-        assert_eq!(validate_commit_message("-começa com hífen").unwrap(), "-começa com hífen");
+        assert_eq!(
+            validate_commit_message("  ajusta tela \n\n").unwrap(),
+            "ajusta tela"
+        );
+        assert_eq!(
+            validate_commit_message("-começa com hífen").unwrap(),
+            "-começa com hífen"
+        );
     }
 
     #[test]

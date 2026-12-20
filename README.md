@@ -49,6 +49,8 @@ npm run typecheck      # TypeScript
 npm run build          # typecheck + build do frontend (dist/)
 npm test               # testes do frontend (vitest)
 npm run test:rust      # testes do backend (cargo test; exige Git instalado)
+npm run lint:rust      # rustfmt --check e clippy -D warnings no git-core
+npm run verify         # tudo acima, em sequência: o que deve passar antes de abrir um PR
 ```
 
 > `npm run dev` abre só o frontend no navegador; os comandos nativos exigem `npm run tauri:dev`.
@@ -214,7 +216,7 @@ a mensagem é genérica com "Detalhes técnicos" higienizados (URLs sem credenci
   sem internet nem credenciais; a configuração global do Git é isolada). O teste de conexão recusada usa `127.0.0.1:1`.
   Falhas de autenticação/TLS reais não são reproduzíveis sem servidor: a classificação é coberta por testes unitários
   em `remote.rs` com saídas reais do Git.
-- Frontend: `npm test` (`lib/sync.test.ts`, `lib/syncOperation.test.ts`). O projeto não tem testes de componentes React; a
+- Frontend: `npm test` (`lib/sync.test.ts`, `lib/syncOperation.test.ts`). Os testes de interação dos hooks (Fase 6) ficam em `src/hooks/*.test.tsx`; a
   lógica que importa (bloqueios, diagnóstico, descarte de respostas obsoletas, cliques repetidos) está em funções puras.
 
 ### Validação manual da Fase 3 (Windows)
@@ -454,6 +456,58 @@ No frontend: `lib/merge.test.ts` e `components/merge/MergeView.test.tsx`.
 3. Altere a mesma linha nas duas branches: a prévia prevê o conflito; ao confirmar, o resultado mostra o arquivo e "NÃO concluído".
 4. Com um arquivo modificado no repositório: o merge é bloqueado e o arquivo continua intacto.
 5. Com a branch atual diferente do destino: use "Trocar para <destino>" e revise de novo.
+
+## Fase 6 — Testes e robustez
+
+Objetivo: provar, com o Git real, que as operações de escrita se comportam de forma previsível quando
+o repositório muda por fora, quando há disputa entre operações e quando o ambiente interfere.
+Nenhuma funcionalidade nova foi adicionada.
+
+### O que foi acrescentado
+
+| Área | Onde | O que prova |
+|---|---|---|
+| Exclusão mútua | `git-core/tests/phase6_concurrency.rs` | Com a trava do repositório segurada, **toda** operação de escrita devolve `RepositoryBusy` sem alterar nada. Com 8 threads disputando: exatamente 1 commit por revisão, 1 criação por nome de branch, repositório íntegro (`git fsck`, sem `index.lock`) e trava liberada no fim. |
+| Revisão desatualizada | `git-core/tests/phase6_stale.rs` | O commit é recusado (`StaleReview`) e preserva o trabalho do usuário quando, depois da revisão, o HEAD avança, a branch muda, o arquivo é apagado ou a alteração é desfeita. |
+| Processos filhos | `git-core/tests/phase6_runner.rs` | No timeout, o Git **e o que ele iniciou** (hooks, `ssh`, filtros) são encerrados. |
+| Ambiente herdado | `git-core/tests/phase6_security.rs` | `GIT_CONFIG_COUNT`/`KEY_n`/`VALUE_n` não podem fazer o Git do aplicativo executar programas. Cada teste tem **controle positivo** (o mesmo ambiente no Git cru executa o programa), para nunca passar de forma vazia. |
+| Importação de ZIP | `git-core/tests/phase4.rs` (final) | Entrada protegida por senha é bloqueada sem extrair nada; nomes com acento, espaço, japonês e emoji chegam ao disco, ao status e ao commit exatamente como no ZIP. |
+| Interação no frontend | `src/hooks/useCommitFlow.test.tsx`, `useMerge.test.tsx` | Envio duplicado, respostas fora de ordem, `STALE_REVIEW`, confirmação derrubada quando a prévia muda e troca de repositório durante uma operação. Usam `jsdom` e um harness mínimo (`src/test/renderHook.ts`). |
+
+### Defeitos encontrados e corrigidos
+
+1. **Timeout deixava processos órfãos.** `Child::kill` só atingia o processo do Git. Agora o Git lidera um
+   grupo de processos próprio (Unix) e o grupo inteiro é encerrado; no Windows usa-se `taskkill /T /F`.
+   Teste que falhava antes da correção: `timeout_also_terminates_processes_started_by_git`.
+2. **Ambiente podia injetar configuração.** O runner removia `GIT_CONFIG_PARAMETERS`, mas não o mecanismo
+   moderno equivalente (`GIT_CONFIG_COUNT`, `GIT_CONFIG_KEY_n`, `GIT_CONFIG_VALUE_n`). Com isso, um `commit`
+   executava um `gpg.program` e um `fetch` executava um `core.sshCommand` definidos pelo ambiente.
+   Agora essas variáveis são removidas (`scrub_injected_config` em `runner.rs`).
+3. Dependência de desenvolvimento `vite` com vulnerabilidade (RCE no servidor de desenvolvimento) atualizada;
+   não afetava o aplicativo empacotado.
+
+### Como validar
+
+```bash
+npm run verify    # typecheck, testes do frontend, build, rustfmt/clippy e testes Rust
+```
+
+### Limitações conhecidas desta fase
+
+- **Windows não foi executado.** O código específico do Windows (`taskkill /T`) compila
+  (`cargo check --target x86_64-pc-windows-gnu`), mas o comportamento em tempo de execução não foi validado.
+  Os testes `phase6_runner.rs` e `phase6_security.rs` só rodam em Unix.
+- **Hooks do Git.** Três testes antigos dependem de hooks reais (`pre-commit`, hook de servidor no push, hook
+  no merge). Em ambientes que ignoram hooks eles falham por causa do ambiente, não do código; precisam ser
+  validados no CI.
+- **Falha real de gravação em disco** (diretório somente leitura) não é testada: a falha parcial da
+  importação é simulada por injeção (`fail_after_files`), pois a verificação por permissão não funciona
+  quando a suíte roda como administrador/root.
+- O crate Tauri (`src-tauri/src/commands.rs`) é uma camada fina sem testes próprios.
+- Hooks `useSync`, `useZipImport`, `useBranches` e `useRepositoryWorkspace` ainda não têm testes de interação.
+- **Envio (`push`) sem OID esperado.** Se surgir um commit local entre a revisão do envio e a confirmação,
+  o envio inclui esse commit. O envio nunca é forçado; corrigir exige mudar o contrato frontend/backend e
+  não foi feito sem decisão de produto.
 
 ## Validação manual da Fase 2
 

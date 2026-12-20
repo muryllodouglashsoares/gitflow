@@ -28,8 +28,8 @@ pub use branches::{
     BranchNameCheck, CreateBranchRequest, CreatedBranch, SwitchBranchRequest, SwitchResult,
 };
 pub use commit::{
-    create_commit, prepare_commit_review, CommitRequest, CommitResult, CommitReview,
-    CommittedFile, ReviewFile, ReviewRequest,
+    create_commit, prepare_commit_review, CommitRequest, CommitResult, CommitReview, CommittedFile,
+    ReviewFile, ReviewRequest,
 };
 pub use diff::{get_file_diff, DiffContent, DiffRequest, DiffTarget, FileDiff};
 pub use error::{ErrorCode, GitError, Result};

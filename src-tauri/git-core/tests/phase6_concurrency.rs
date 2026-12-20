@@ -33,7 +33,10 @@ use tempfile::TempDir;
 fn isolate_git_config() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        std::env::set_var("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" });
+        std::env::set_var(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        );
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
     });
 }
@@ -60,7 +63,12 @@ fn run_git(dir: &Path, args: &[&str]) {
 
 fn git_out(dir: &Path, args: &[&str]) -> String {
     let out = git_cmd(dir, args);
-    assert!(out.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {:?}: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -82,10 +90,16 @@ impl Env {
 /// e ativa. Arquivo rastreado: `base.txt`.
 fn env() -> Env {
     isolate_git_config();
-    let remote = tempfile::Builder::new().prefix("gitflow-fase6-remoto-").tempdir().unwrap();
+    let remote = tempfile::Builder::new()
+        .prefix("gitflow-fase6-remoto-")
+        .tempdir()
+        .unwrap();
     run_git(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
 
-    let local = tempfile::Builder::new().prefix("gitflow-fase6-").tempdir().unwrap();
+    let local = tempfile::Builder::new()
+        .prefix("gitflow-fase6-")
+        .tempdir()
+        .unwrap();
     run_git(local.path(), &["init", "-q", "-b", "main"]);
     run_git(local.path(), &["config", "user.name", "Teste"]);
     run_git(local.path(), &["config", "user.email", "teste@example.com"]);
@@ -93,14 +107,24 @@ fn env() -> Env {
     fs::write(local.path().join("base.txt"), "base\n").unwrap();
     run_git(local.path(), &["add", "-A"]);
     run_git(local.path(), &["commit", "-q", "-m", "base"]);
-    run_git(local.path(), &["remote", "add", "origin", remote.path().to_str().unwrap()]);
+    run_git(
+        local.path(),
+        &["remote", "add", "origin", remote.path().to_str().unwrap()],
+    );
     run_git(local.path(), &["push", "-q", "-u", "origin", "main"]);
     run_git(local.path(), &["checkout", "-q", "-b", "feature"]);
     run_git(local.path(), &["push", "-q", "-u", "origin", "feature"]);
 
     let git = Git::locate().expect("Git não localizado");
-    let path = open_repository(&git, local.path().to_str().unwrap()).unwrap().path;
-    Env { remote, local, path, git }
+    let path = open_repository(&git, local.path().to_str().unwrap())
+        .unwrap()
+        .path;
+    Env {
+        remote,
+        local,
+        path,
+        git,
+    }
 }
 
 fn target(branch: &str, remote_branch: &str) -> SyncTarget {
@@ -144,9 +168,15 @@ fn snapshot(env: &Env) -> Vec<String> {
     vec![
         git_out(env.dir(), &["rev-parse", "HEAD"]),
         git_out(env.dir(), &["branch", "--show-current"]),
-        git_out(env.dir(), &["for-each-ref", "--format=%(refname) %(objectname)"]),
+        git_out(
+            env.dir(),
+            &["for-each-ref", "--format=%(refname) %(objectname)"],
+        ),
         git_out(env.dir(), &["status", "--porcelain"]),
-        git_out(env.remote.path(), &["for-each-ref", "--format=%(refname) %(objectname)"]),
+        git_out(
+            env.remote.path(),
+            &["for-each-ref", "--format=%(refname) %(objectname)"],
+        ),
     ]
 }
 
@@ -165,7 +195,9 @@ fn assert_intact(env: &Env) {
     );
     let status = git_out(env.dir(), &["status", "--porcelain"]);
     assert!(
-        !status.lines().any(|l| l.starts_with("UU") || l.starts_with("AA") || l.starts_with("DD")),
+        !status
+            .lines()
+            .any(|l| l.starts_with("UU") || l.starts_with("AA") || l.starts_with("DD")),
         "conflito inesperado:\n{status}"
     );
     assert!(
@@ -192,14 +224,21 @@ fn every_write_operation_is_refused_while_the_repository_is_busy_and_changes_not
                 "create_branch",
                 error_code(create_branch(
                     g,
-                    &CreateBranchRequest { repo_path: p.clone(), name: "nova".into(), base: "main".into() },
+                    &CreateBranchRequest {
+                        repo_path: p.clone(),
+                        name: "nova".into(),
+                        base: "main".into(),
+                    },
                 )),
             ),
             (
                 "switch_branch",
                 error_code(switch_branch(
                     g,
-                    &SwitchBranchRequest { repo_path: p.clone(), name: "main".into() },
+                    &SwitchBranchRequest {
+                        repo_path: p.clone(),
+                        name: "main".into(),
+                    },
                 )),
             ),
             (
@@ -219,14 +258,20 @@ fn every_write_operation_is_refused_while_the_repository_is_busy_and_changes_not
                 "fetch_remote",
                 error_code(fetch_remote(
                     g,
-                    &FetchRequest { repo_path: p.clone(), remote: "origin".into() },
+                    &FetchRequest {
+                        repo_path: p.clone(),
+                        remote: "origin".into(),
+                    },
                 )),
             ),
             (
                 "pull_branch",
                 error_code(pull_branch(
                     g,
-                    &PullRequest { repo_path: p.clone(), target: target("feature", "feature") },
+                    &PullRequest {
+                        repo_path: p.clone(),
+                        target: target("feature", "feature"),
+                    },
                 )),
             ),
             (
@@ -274,14 +319,20 @@ fn every_write_operation_is_refused_while_the_repository_is_busy_and_changes_not
                 "rollback_import",
                 error_code(rollback_import(
                     g,
-                    &ImportOperationRequest { repo_path: p.clone(), op_id: "x".into() },
+                    &ImportOperationRequest {
+                        repo_path: p.clone(),
+                        op_id: "x".into(),
+                    },
                 )),
             ),
             (
                 "finish_import",
                 error_code(finish_import(
                     g,
-                    &ImportOperationRequest { repo_path: p.clone(), op_id: "x".into() },
+                    &ImportOperationRequest {
+                        repo_path: p.clone(),
+                        op_id: "x".into(),
+                    },
                 )),
             ),
         ]
@@ -294,12 +345,20 @@ fn every_write_operation_is_refused_while_the_repository_is_busy_and_changes_not
             "{name}: deveria ser recusada com RepositoryBusy enquanto outra operação roda"
         );
     }
-    assert_eq!(snapshot(&env), before, "uma operação recusada alterou o repositório");
+    assert_eq!(
+        snapshot(&env),
+        before,
+        "uma operação recusada alterou o repositório"
+    );
 
     // A trava foi liberada ao sair do escopo: a próxima operação funciona.
     create_branch(
         &env.git,
-        &CreateBranchRequest { repo_path: env.path.clone(), name: "depois".into(), base: "main".into() },
+        &CreateBranchRequest {
+            repo_path: env.path.clone(),
+            name: "depois".into(),
+            base: "main".into(),
+        },
     )
     .expect("com a trava livre a operação deve funcionar");
     assert_intact(&env);
@@ -312,7 +371,11 @@ fn a_busy_repository_does_not_block_another_repository() {
     let _held = RepoGuard::acquire(Path::new(&a.path)).unwrap();
     create_branch(
         &b.git,
-        &CreateBranchRequest { repo_path: b.path.clone(), name: "livre".into(), base: "main".into() },
+        &CreateBranchRequest {
+            repo_path: b.path.clone(),
+            name: "livre".into(),
+            base: "main".into(),
+        },
     )
     .expect("outro repositório não pode ser bloqueado");
 }
@@ -332,7 +395,10 @@ fn racing_commits_with_the_same_review_create_exactly_one_commit() {
         fs::write(env.dir().join("base.txt"), &content).unwrap();
         let review = prepare_commit_review(
             &git,
-            &ReviewRequest { repo_path: env.path.clone(), files: vec!["base.txt".into()] },
+            &ReviewRequest {
+                repo_path: env.path.clone(),
+                files: vec!["base.txt".into()],
+            },
         )
         .unwrap();
         let request = CommitRequest {
@@ -342,8 +408,9 @@ fn racing_commits_with_the_same_review_create_exactly_one_commit() {
             expected_branch: review.branch.clone(),
             fingerprint: review.fingerprint.clone(),
         };
-        let commits_before: usize =
-            git_out(env.dir(), &["rev-list", "--count", "HEAD"]).parse().unwrap();
+        let commits_before: usize = git_out(env.dir(), &["rev-list", "--count", "HEAD"])
+            .parse()
+            .unwrap();
 
         let results = {
             let git = git.clone();
@@ -351,8 +418,14 @@ fn racing_commits_with_the_same_review_create_exactly_one_commit() {
         };
 
         let successes = results.iter().filter(|r| r.is_ok()).count();
-        let codes: Vec<ErrorCode> = results.iter().filter_map(|r| r.as_ref().err().map(|e| e.code)).collect();
-        assert_eq!(successes, 1, "rodada {round}: esperava exatamente 1 commit; erros: {codes:?}");
+        let codes: Vec<ErrorCode> = results
+            .iter()
+            .filter_map(|r| r.as_ref().err().map(|e| e.code))
+            .collect();
+        assert_eq!(
+            successes, 1,
+            "rodada {round}: esperava exatamente 1 commit; erros: {codes:?}"
+        );
         for code in &codes {
             assert!(
                 matches!(
@@ -366,10 +439,18 @@ fn racing_commits_with_the_same_review_create_exactly_one_commit() {
             );
         }
 
-        let commits_after: usize =
-            git_out(env.dir(), &["rev-list", "--count", "HEAD"]).parse().unwrap();
-        assert_eq!(commits_after, commits_before + 1, "rodada {round}: commits duplicados ou perdidos");
-        assert_eq!(git_out(env.dir(), &["show", "HEAD:base.txt"]), content.trim());
+        let commits_after: usize = git_out(env.dir(), &["rev-list", "--count", "HEAD"])
+            .parse()
+            .unwrap();
+        assert_eq!(
+            commits_after,
+            commits_before + 1,
+            "rodada {round}: commits duplicados ou perdidos"
+        );
+        assert_eq!(
+            git_out(env.dir(), &["show", "HEAD:base.txt"]),
+            content.trim()
+        );
         assert_eq!(
             git_out(env.dir(), &["status", "--porcelain"]),
             "",
@@ -389,22 +470,40 @@ fn racing_creation_of_the_same_branch_succeeds_once() {
         race(8, move |_| {
             create_branch(
                 &git,
-                &CreateBranchRequest { repo_path: path.clone(), name: "concorrente".into(), base: "main".into() },
+                &CreateBranchRequest {
+                    repo_path: path.clone(),
+                    name: "concorrente".into(),
+                    base: "main".into(),
+                },
             )
         })
     };
-    let codes: Vec<ErrorCode> = results.iter().filter_map(|r| r.as_ref().err().map(|e| e.code)).collect();
-    assert_eq!(results.iter().filter(|r| r.is_ok()).count(), 1, "erros: {codes:?}");
+    let codes: Vec<ErrorCode> = results
+        .iter()
+        .filter_map(|r| r.as_ref().err().map(|e| e.code))
+        .collect();
+    assert_eq!(
+        results.iter().filter(|r| r.is_ok()).count(),
+        1,
+        "erros: {codes:?}"
+    );
     for code in &codes {
         assert!(
             matches!(
                 code,
-                ErrorCode::RepositoryBusy | ErrorCode::InvalidArgument | ErrorCode::OperationBlocked
+                ErrorCode::RepositoryBusy
+                    | ErrorCode::InvalidArgument
+                    | ErrorCode::OperationBlocked
             ),
             "erro inesperado: {code:?}"
         );
     }
-    assert_eq!(git_out(env.dir(), &["branch", "--list", "concorrente"]).lines().count(), 1);
+    assert_eq!(
+        git_out(env.dir(), &["branch", "--list", "concorrente"])
+            .lines()
+            .count(),
+        1
+    );
     assert_eq!(git_out(env.dir(), &["rev-parse", "concorrente"]), main_oid);
     assert_intact(&env);
 }
@@ -418,22 +517,46 @@ fn racing_creation_of_distinct_branches_never_reports_a_success_that_did_not_hap
         race(8, move |i| {
             create_branch(
                 &git,
-                &CreateBranchRequest { repo_path: path.clone(), name: format!("ramo-{i}"), base: "main".into() },
+                &CreateBranchRequest {
+                    repo_path: path.clone(),
+                    name: format!("ramo-{i}"),
+                    base: "main".into(),
+                },
             )
             .map(|b| b.name)
         })
     };
-    let created: Vec<String> = results.iter().filter_map(|r| r.as_ref().ok().cloned()).collect();
+    let created: Vec<String> = results
+        .iter()
+        .filter_map(|r| r.as_ref().ok().cloned())
+        .collect();
     for r in results.iter().filter_map(|r| r.as_ref().err()) {
-        assert_eq!(r.code, ErrorCode::RepositoryBusy, "só a trava pode recusar nomes distintos");
+        assert_eq!(
+            r.code,
+            ErrorCode::RepositoryBusy,
+            "só a trava pode recusar nomes distintos"
+        );
     }
-    assert!(!created.is_empty(), "ao menos uma criação precisa vencer a disputa");
-    let existing = git_out(env.dir(), &["for-each-ref", "--format=%(refname:short)", "refs/heads/ramo-*"]);
+    assert!(
+        !created.is_empty(),
+        "ao menos uma criação precisa vencer a disputa"
+    );
+    let existing = git_out(
+        env.dir(),
+        &[
+            "for-each-ref",
+            "--format=%(refname:short)",
+            "refs/heads/ramo-*",
+        ],
+    );
     let mut existing: Vec<String> = existing.lines().map(str::to_string).collect();
     let mut created_sorted = created.clone();
     existing.sort();
     created_sorted.sort();
-    assert_eq!(existing, created_sorted, "as branches existentes devem ser exatamente as reportadas");
+    assert_eq!(
+        existing, created_sorted,
+        "as branches existentes devem ser exatamente as reportadas"
+    );
     assert_intact(&env);
 }
 
@@ -444,7 +567,10 @@ fn racing_mixed_operations_leave_the_repository_consistent() {
     fs::write(env.dir().join("base.txt"), "alterado\n").unwrap();
     let review = prepare_commit_review(
         &env.git,
-        &ReviewRequest { repo_path: env.path.clone(), files: vec!["base.txt".into()] },
+        &ReviewRequest {
+            repo_path: env.path.clone(),
+            files: vec!["base.txt".into()],
+        },
     )
     .unwrap();
     let remote_main_before = git_out(env.remote.path(), &["rev-parse", "main"]);
@@ -467,19 +593,32 @@ fn racing_mixed_operations_leave_the_repository_consistent() {
                 )),
                 1 => error_code(switch_branch(
                     &git,
-                    &SwitchBranchRequest { repo_path: path.clone(), name: "main".into() },
+                    &SwitchBranchRequest {
+                        repo_path: path.clone(),
+                        name: "main".into(),
+                    },
                 )),
                 2 => error_code(create_branch(
                     &git,
-                    &CreateBranchRequest { repo_path: path.clone(), name: "misto".into(), base: "main".into() },
+                    &CreateBranchRequest {
+                        repo_path: path.clone(),
+                        name: "misto".into(),
+                        base: "main".into(),
+                    },
                 )),
                 3 => error_code(fetch_remote(
                     &git,
-                    &FetchRequest { repo_path: path.clone(), remote: "origin".into() },
+                    &FetchRequest {
+                        repo_path: path.clone(),
+                        remote: "origin".into(),
+                    },
                 )),
                 4 => error_code(pull_branch(
                     &git,
-                    &PullRequest { repo_path: path.clone(), target: target("feature", "feature") },
+                    &PullRequest {
+                        repo_path: path.clone(),
+                        target: target("feature", "feature"),
+                    },
                 )),
                 5 => error_code(push_branch(
                     &git,
@@ -522,7 +661,10 @@ fn racing_mixed_operations_leave_the_repository_consistent() {
     // O envio pode legitimamente ocorrer depois do commit local; o que nunca pode acontecer é
     // publicar algo diferente do tip local de `feature` ou tocar em outra branch do remoto.
     let remote_main = git_out(env.remote.path(), &["rev-parse", "main"]);
-    assert_eq!(remote_main, remote_main_before, "a branch main do remoto foi alterada");
+    assert_eq!(
+        remote_main, remote_main_before,
+        "a branch main do remoto foi alterada"
+    );
     let remote_feature = git_out(env.remote.path(), &["rev-parse", "feature"]);
     let local_feature = git_out(env.dir(), &["rev-parse", "feature"]);
     assert!(

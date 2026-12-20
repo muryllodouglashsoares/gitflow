@@ -191,9 +191,8 @@ pub fn get_file_diff(git: &Git, request: &DiffRequest) -> Result<FileDiff> {
 
     if parsed.binary {
         diff.content = DiffContent::Binary;
-        diff.notice = Some(
-            "Arquivo binário: não é possível exibir diferenças textuais.".to_string(),
-        );
+        diff.notice =
+            Some("Arquivo binário: não é possível exibir diferenças textuais.".to_string());
     } else if parsed.hunks.is_empty() {
         diff.content = DiffContent::Empty;
         let notice = if parsed.renamed && !parsed.mode_changed {
@@ -273,7 +272,10 @@ pub(crate) fn parse_unified_diff(output: &[u8]) -> ParsedDiff {
     for raw in text.split('\n') {
         let line = raw.strip_suffix('\r').unwrap_or(raw);
 
-        if line.starts_with("diff --git ") || line.starts_with("diff --cc ") || line.starts_with("diff --combined ") {
+        if line.starts_with("diff --git ")
+            || line.starts_with("diff --cc ")
+            || line.starts_with("diff --combined ")
+        {
             if let Some(h) = current.take() {
                 parsed.hunks.push(h);
             }
@@ -389,7 +391,10 @@ fn hunk_starts(header: &str, at_count: usize) -> (u32, u32) {
     let mut new_start = 0;
     for token in ranges.split_whitespace() {
         let number = |t: &str| -> u32 {
-            t.split(',').next().and_then(|n| n.parse().ok()).unwrap_or(0)
+            t.split(',')
+                .next()
+                .and_then(|n| n.parse().ok())
+                .unwrap_or(0)
         };
         if let Some(rest) = token.strip_prefix('-') {
             if old_start == 0 {
@@ -411,7 +416,15 @@ mod tests {
         assert!(validate_relative_path("src/main.rs").is_ok());
         assert!(validate_relative_path("pasta com espaço/arq ç.txt").is_ok());
         assert!(validate_relative_path("-estranho.txt").is_ok());
-        for bad in ["", "../fora", "a/../../b", "/etc/passwd", "\\\\server\\share", "C:\\x", "a\0b"] {
+        for bad in [
+            "",
+            "../fora",
+            "a/../../b",
+            "/etc/passwd",
+            "\\\\server\\share",
+            "C:\\x",
+            "a\0b",
+        ] {
             assert_eq!(
                 validate_relative_path(bad).unwrap_err().code,
                 ErrorCode::InvalidArgument,

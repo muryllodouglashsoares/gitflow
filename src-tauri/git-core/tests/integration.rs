@@ -7,6 +7,8 @@ use gitflow_git::{
     status::{ChangeKind, Operation},
     DiffContent, DiffRequest, DiffTarget, ErrorCode, FileDiff, Git, RepositoryStatus,
 };
+// `Duration` e `Instant` só são usados pelos testes exclusivos de Unix.
+#[cfg_attr(windows, allow(unused_imports))]
 use std::{
     collections::hash_map::DefaultHasher,
     fs,
@@ -25,7 +27,10 @@ fn git_cmd(dir: &Path, args: &[&str]) -> std::process::Output {
     Command::new("git")
         .args(args)
         .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" })
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .env("GIT_AUTHOR_NAME", "Teste")
         .env("GIT_AUTHOR_EMAIL", "teste@example.com")
@@ -70,7 +75,10 @@ fn commit_all(dir: &Path, message: &str) {
 }
 
 fn root_of(dir: &TempDir) -> String {
-    fs::canonicalize(dir.path()).unwrap().to_string_lossy().into_owned()
+    fs::canonicalize(dir.path())
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn git_available() -> Git {
@@ -106,7 +114,11 @@ fn snapshot(dir: &Path) -> Vec<(String, u64, Option<SystemTime>)> {
         entries.sort_by_key(|e| e.file_name());
         for e in entries {
             let path = e.path();
-            let rel = path.strip_prefix(base).unwrap().to_string_lossy().into_owned();
+            let rel = path
+                .strip_prefix(base)
+                .unwrap()
+                .to_string_lossy()
+                .into_owned();
             let meta = fs::symlink_metadata(&path).unwrap();
             if meta.is_dir() {
                 walk(base, &path, out);
@@ -170,7 +182,11 @@ fn valid_repository_is_identified_with_real_branch_name() {
     assert_eq!(info.path, root_of(&dir));
     assert_eq!(
         info.name,
-        fs::canonicalize(dir.path()).unwrap().file_name().unwrap().to_string_lossy()
+        fs::canonicalize(dir.path())
+            .unwrap()
+            .file_name()
+            .unwrap()
+            .to_string_lossy()
     );
     assert!(!info.resolved_from_subfolder);
 
@@ -272,7 +288,10 @@ fn detects_modified_added_deleted_renamed_and_untracked_files() {
     let d = entry(&status, "d.txt");
     assert_eq!((d.index, d.worktree), (Some(ChangeKind::Added), None));
     let f = entry(&status, "f.txt");
-    assert_eq!((f.index, f.worktree), (Some(ChangeKind::Added), Some(ChangeKind::Modified)));
+    assert_eq!(
+        (f.index, f.worktree),
+        (Some(ChangeKind::Added), Some(ChangeKind::Modified))
+    );
     let e = entry(&status, "e.txt");
     assert!(e.untracked && e.index.is_none() && e.worktree.is_none());
 
@@ -334,7 +353,11 @@ fn paths_with_spaces_accents_and_special_characters() {
 
     let status = status_of(&dir);
     for n in &names {
-        assert_eq!(entry(&status, n).worktree, Some(ChangeKind::Modified), "{n}");
+        assert_eq!(
+            entry(&status, n).worktree,
+            Some(ChangeKind::Modified),
+            "{n}"
+        );
         let diff = diff_of(&dir, n, None, DiffTarget::Unstaged);
         assert_eq!(diff.content, DiffContent::Text, "{n}");
         assert_eq!(diff.additions, 1, "{n}");
@@ -357,7 +380,11 @@ fn upstream_ahead_and_behind_are_reported() {
         clone_parent.path(),
         &["clone", "-q", &root_of(&origin), "clone"],
     );
-    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
     let clone = clone_parent.path().join("clone");
     git(&clone, &["config", "commit.gpgsign", "false"]);
 
@@ -367,9 +394,16 @@ fn upstream_ahead_and_behind_are_reported() {
     commit_all(origin.path(), "remoto");
     git(&clone, &["fetch", "-q"]);
 
-    let status = get_status(&git_available(), &fs::canonicalize(&clone).unwrap().to_string_lossy()).unwrap();
+    let status = get_status(
+        &git_available(),
+        &fs::canonicalize(&clone).unwrap().to_string_lossy(),
+    )
+    .unwrap();
     assert_eq!(status.branch.upstream.as_deref(), Some("origin/main"));
-    assert_eq!((status.branch.ahead, status.branch.behind), (Some(1), Some(1)));
+    assert_eq!(
+        (status.branch.ahead, status.branch.behind),
+        (Some(1), Some(1))
+    );
 }
 
 #[test]
@@ -396,7 +430,11 @@ fn nested_repository_entry_has_no_textual_diff() {
     write(&nested, "dentro.txt", "x\n");
 
     let status = status_of(&dir);
-    let nested_entry = status.files.iter().find(|f| f.path.starts_with("aninhado")).unwrap();
+    let nested_entry = status
+        .files
+        .iter()
+        .find(|f| f.path.starts_with("aninhado"))
+        .unwrap();
     assert!(nested_entry.untracked);
     if nested_entry.path.ends_with('/') {
         let diff = diff_of(&dir, &nested_entry.path, None, DiffTarget::Untracked);
@@ -440,7 +478,10 @@ fn merge_conflict_is_identified_and_diffable() {
         .map(|l| l.text.as_str())
         .collect();
     assert!(all.iter().any(|t| t.starts_with("<<<<<<<")), "{all:?}");
-    assert!(all.contains(&"da outra branch") && all.contains(&"da main"), "{all:?}");
+    assert!(
+        all.contains(&"da outra branch") && all.contains(&"da main"),
+        "{all:?}"
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -461,8 +502,14 @@ fn unstaged_diff_distinguishes_added_and_removed_lines() {
     let lines = &diff.hunks[0].lines;
     let removed = lines.iter().find(|l| l.kind == LineKind::Removed).unwrap();
     let added = lines.iter().find(|l| l.kind == LineKind::Added).unwrap();
-    assert_eq!((removed.text.as_str(), removed.old_no, removed.new_no), ("dois", Some(2), None));
-    assert_eq!((added.text.as_str(), added.old_no, added.new_no), ("DOIS", None, Some(2)));
+    assert_eq!(
+        (removed.text.as_str(), removed.old_no, removed.new_no),
+        ("dois", Some(2), None)
+    );
+    assert_eq!(
+        (added.text.as_str(), added.old_no, added.new_no),
+        ("DOIS", None, Some(2))
+    );
 }
 
 #[test]
@@ -475,7 +522,11 @@ fn staged_diff_only_shows_staged_changes() {
     write(dir.path(), "a.txt", "um\nstaged\nnão preparado\n");
 
     let staged = diff_of(&dir, "a.txt", None, DiffTarget::Staged);
-    let texts: Vec<_> = staged.hunks[0].lines.iter().map(|l| l.text.as_str()).collect();
+    let texts: Vec<_> = staged.hunks[0]
+        .lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect();
     assert!(texts.contains(&"staged") && !texts.contains(&"não preparado"));
 
     let unstaged = diff_of(&dir, "a.txt", None, DiffTarget::Unstaged);
@@ -535,7 +586,10 @@ fn binary_files_have_no_textual_diff() {
     fs::write(dir.path().join("img.bin"), [0u8, 9, 9, 9, 0, 255]).unwrap();
     fs::write(dir.path().join("novo.bin"), [0u8, 7, 7]).unwrap();
 
-    for (path, target) in [("img.bin", DiffTarget::Unstaged), ("novo.bin", DiffTarget::Untracked)] {
+    for (path, target) in [
+        ("img.bin", DiffTarget::Unstaged),
+        ("novo.bin", DiffTarget::Untracked),
+    ] {
         let diff = diff_of(&dir, path, None, target);
         assert_eq!(diff.content, DiffContent::Binary, "{path}");
         assert!(diff.hunks.is_empty());
@@ -564,7 +618,9 @@ fn very_large_diff_is_truncated_not_failed() {
     let dir = init_repo();
     write(dir.path(), "x.txt", "x\n");
     commit_all(dir.path(), "inicial");
-    let big: String = (0..400_000).map(|i| format!("linha número {i}\n")).collect();
+    let big: String = (0..400_000)
+        .map(|i| format!("linha número {i}\n"))
+        .collect();
     write(dir.path(), "grande.txt", &big);
 
     let diff = diff_of(&dir, "grande.txt", None, DiffTarget::Untracked);
@@ -583,7 +639,14 @@ fn malicious_or_malformed_diff_paths_are_rejected() {
     write(dir.path(), "a.txt", "1\n");
     commit_all(dir.path(), "inicial");
     let git = git_available();
-    for bad in ["", "../fora.txt", "a/../../fora", "/etc/passwd", "C:\\Windows\\win.ini", "a\0b"] {
+    for bad in [
+        "",
+        "../fora.txt",
+        "a/../../fora",
+        "/etc/passwd",
+        "C:\\Windows\\win.ini",
+        "a\0b",
+    ] {
         let request = DiffRequest {
             repo_path: root_of(&dir),
             path: bad.to_string(),
@@ -599,7 +662,10 @@ fn malicious_or_malformed_diff_paths_are_rejected() {
         orig_path: Some("../x".into()),
         target: DiffTarget::Staged,
     };
-    assert_eq!(get_file_diff(&git, &request).unwrap_err().code, ErrorCode::InvalidArgument);
+    assert_eq!(
+        get_file_diff(&git, &request).unwrap_err().code,
+        ErrorCode::InvalidArgument
+    );
 }
 
 #[test]
@@ -608,8 +674,14 @@ fn repo_path_from_the_ui_must_be_a_real_repository_root() {
     let plain = tempfile::tempdir().unwrap();
     let err = get_status(&git, &root_of(&plain)).unwrap_err();
     assert_eq!(err.code, ErrorCode::NotARepository);
-    assert_eq!(get_status(&git, "relativo/qualquer").unwrap_err().code, ErrorCode::InvalidPath);
-    assert_eq!(get_status(&git, "").unwrap_err().code, ErrorCode::InvalidPath);
+    assert_eq!(
+        get_status(&git, "relativo/qualquer").unwrap_err().code,
+        ErrorCode::InvalidPath
+    );
+    assert_eq!(
+        get_status(&git, "").unwrap_err().code,
+        ErrorCode::InvalidPath
+    );
 }
 
 #[test]
@@ -623,7 +695,11 @@ fn pathspecs_are_literal_no_globs_or_magic() {
 
     for pattern in ["*.txt", ":(top)a.txt", ":!b.txt", "?.txt", "[ab].txt"] {
         let diff = diff_of(&dir, pattern, None, DiffTarget::Unstaged);
-        assert_eq!(diff.content, DiffContent::Empty, "{pattern} deveria ser tratado literalmente");
+        assert_eq!(
+            diff.content,
+            DiffContent::Empty,
+            "{pattern} deveria ser tratado literalmente"
+        );
     }
 }
 
@@ -639,9 +715,16 @@ fn repository_config_cannot_execute_commands_through_fsmonitor() {
     let outside = tempfile::tempdir().unwrap();
     let marker = outside.path().join("executado.marker");
     let hook = outside.path().join("hook.sh");
-    fs::write(&hook, format!("#!/bin/sh\ntouch '{}'\nexit 0\n", marker.display())).unwrap();
+    fs::write(
+        &hook,
+        format!("#!/bin/sh\ntouch '{}'\nexit 0\n", marker.display()),
+    )
+    .unwrap();
     fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
-    git(dir.path(), &["config", "core.fsmonitor", &hook.to_string_lossy()]);
+    git(
+        dir.path(),
+        &["config", "core.fsmonitor", &hook.to_string_lossy()],
+    );
     write(dir.path(), "a.txt", "2\n");
 
     // Prova de que o teste é significativo: o Git "puro" executa o hook da configuração.
@@ -708,7 +791,11 @@ fn failing_git_reports_exit_code_and_stderr() {
 
     let dir = tempfile::tempdir().unwrap();
     let fake = dir.path().join("fake-git");
-    fs::write(&fake, "#!/bin/sh\necho 'fatal: algo deu errado' >&2\nexit 7\n").unwrap();
+    fs::write(
+        &fake,
+        "#!/bin/sh\necho 'fatal: algo deu errado' >&2\nexit 7\n",
+    )
+    .unwrap();
     fs::set_permissions(&fake, fs::Permissions::from_mode(0o755)).unwrap();
 
     let err = Git::with_program(&fake)
@@ -747,7 +834,11 @@ fn reading_never_modifies_the_repository() {
         let _ = diff_of(&dir, "novo.txt", None, DiffTarget::Untracked);
     }
 
-    assert_eq!(before, snapshot(p), "a leitura alterou arquivos do repositório");
+    assert_eq!(
+        before,
+        snapshot(p),
+        "a leitura alterou arquivos do repositório"
+    );
     assert!(!p.join(".git/index.lock").exists());
 }
 
@@ -774,7 +865,12 @@ fn json_contract_matches_what_the_frontend_expects() {
     assert_eq!(status["branch"]["name"], "main");
     assert_eq!(status["branch"]["detached"], false);
     assert_eq!(status["summary"]["untracked"], 1);
-    let a = status["files"].as_array().unwrap().iter().find(|f| f["path"] == "a.txt").unwrap();
+    let a = status["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|f| f["path"] == "a.txt")
+        .unwrap();
     assert_eq!(a["worktree"], "modified");
     assert!(a["index"].is_null());
     assert_eq!(a["untracked"], false);

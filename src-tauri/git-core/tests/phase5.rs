@@ -17,7 +17,10 @@ fn git_cmd(dir: &Path, args: &[&str]) -> std::process::Output {
     Command::new("git")
         .args(args)
         .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" })
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .expect("git precisa estar instalado para os testes")
@@ -35,12 +38,20 @@ fn git(dir: &Path, args: &[&str]) {
 
 fn git_out(dir: &Path, args: &[&str]) -> String {
     let out = git_cmd(dir, args);
-    assert!(out.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {:?}: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
 fn init_repo() -> TempDir {
-    let dir = tempfile::Builder::new().prefix("gitflow-fase5-").tempdir().unwrap();
+    let dir = tempfile::Builder::new()
+        .prefix("gitflow-fase5-")
+        .tempdir()
+        .unwrap();
     git(dir.path(), &["init", "-q", "-b", "main"]);
     git(dir.path(), &["config", "user.name", "Teste"]);
     git(dir.path(), &["config", "user.email", "teste@example.com"]);
@@ -66,7 +77,10 @@ fn commit_all(dir: &Path, message: &str) {
 }
 
 fn root_of(dir: &TempDir) -> String {
-    fs::canonicalize(dir.path()).unwrap().to_string_lossy().into_owned()
+    fs::canonicalize(dir.path())
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn locate() -> Git {
@@ -76,7 +90,9 @@ fn locate() -> Git {
 /// `git merge-tree --write-tree` (previsão de conflitos) existe a partir do Git 2.38.
 fn git_supports_merge_tree() -> bool {
     let version = locate().version().unwrap();
-    let mut parts = version.split(|c: char| !c.is_ascii_digit()).filter(|p| !p.is_empty());
+    let mut parts = version
+        .split(|c: char| !c.is_ascii_digit())
+        .filter(|p| !p.is_empty());
     let major: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
     let minor: u32 = parts.next().and_then(|p| p.parse().ok()).unwrap_or(0);
     (major, minor) >= (2, 38)
@@ -143,7 +159,12 @@ fn preview(dir: &TempDir, source: &str, target: &str) -> gitflow_git::Result<Mer
     )
 }
 
-fn request(dir: &TempDir, p: &MergePreview, confirmed: bool, confirm_target: Option<&str>) -> MergeRequest {
+fn request(
+    dir: &TempDir,
+    p: &MergePreview,
+    confirmed: bool,
+    confirm_target: Option<&str>,
+) -> MergeRequest {
     MergeRequest {
         repo_path: root_of(dir),
         source: p.source.name.clone(),
@@ -253,7 +274,10 @@ fn identical_and_already_integrated_branches_have_nothing_to_merge() {
     let pv = preview(&dir, "copia", "feature/login").unwrap();
     assert_eq!(pv.relation, MergeRelation::Identical);
     assert!(!pv.can_execute);
-    assert_eq!(run_merge(&dir, &pv).unwrap_err().code, ErrorCode::OperationBlocked);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap_err().code,
+        ErrorCode::OperationBlocked
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -322,7 +346,10 @@ fn merge_direction_updates_only_the_target_branch() {
     let feature_before = oid(p, "feature/login");
 
     let pv = preview(&dir, "main", "feature/login").unwrap();
-    assert!(!pv.target_protected, "destino comum não exige confirmação específica");
+    assert!(
+        !pv.target_protected,
+        "destino comum não exige confirmação específica"
+    );
     assert_eq!(pv.required_confirmation, None);
     let result = run_merge(&dir, &pv).unwrap();
 
@@ -380,11 +407,20 @@ fn missing_branches_and_same_branch_are_rejected() {
     assert_eq!(e.code, ErrorCode::InvalidArgument);
     assert!(e.message.contains("mesma branch"));
     // Nomes que seriam interpretados como opção ou referência especial são recusados.
-    assert_eq!(preview(&dir, "--help", "main").unwrap_err().code, ErrorCode::InvalidArgument);
-    assert_eq!(preview(&dir, "HEAD", "main").unwrap_err().code, ErrorCode::InvalidArgument);
+    assert_eq!(
+        preview(&dir, "--help", "main").unwrap_err().code,
+        ErrorCode::InvalidArgument
+    );
+    assert_eq!(
+        preview(&dir, "HEAD", "main").unwrap_err().code,
+        ErrorCode::InvalidArgument
+    );
     // Uma tag com o nome de uma branch inexistente não é aceita como branch.
     git(dir.path(), &["tag", "so-tag"]);
-    assert_eq!(preview(&dir, "so-tag", "main").unwrap_err().code, ErrorCode::InvalidArgument);
+    assert_eq!(
+        preview(&dir, "so-tag", "main").unwrap_err().code,
+        ErrorCode::InvalidArgument
+    );
 }
 
 #[test]
@@ -393,7 +429,10 @@ fn invalid_repository_is_rejected() {
     let err = preview_merge(
         &locate(),
         &MergePreviewRequest {
-            repo_path: fs::canonicalize(dir.path()).unwrap().to_string_lossy().into_owned(),
+            repo_path: fs::canonicalize(dir.path())
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
             source: "a".into(),
             target: "b".into(),
         },
@@ -404,7 +443,10 @@ fn invalid_repository_is_rejected() {
     let err = merge_branches(
         &locate(),
         &MergeRequest {
-            repo_path: fs::canonicalize(dir.path()).unwrap().to_string_lossy().into_owned(),
+            repo_path: fs::canonicalize(dir.path())
+                .unwrap()
+                .to_string_lossy()
+                .into_owned(),
             source: "a".into(),
             target: "b".into(),
             token: "x".into(),
@@ -426,7 +468,11 @@ fn staged_changes_block_and_are_preserved() {
 
     let pv = preview(&dir, "feature/login", "main").unwrap();
     assert!(!pv.can_execute);
-    let b = pv.blockers.iter().find(|b| b.kind == BlockerKind::StagedChanges).unwrap();
+    let b = pv
+        .blockers
+        .iter()
+        .find(|b| b.kind == BlockerKind::StagedChanges)
+        .unwrap();
     assert_eq!(b.files, vec!["base.txt".to_string()]);
 
     let head = oid(p, "HEAD");
@@ -448,7 +494,10 @@ fn unstaged_changes_block_and_are_preserved() {
     let pv = preview(&dir, "feature/login", "main").unwrap();
     assert!(has_blocker(&pv, BlockerKind::UnstagedChanges));
     let head = oid(p, "HEAD");
-    assert_eq!(run_merge(&dir, &pv).unwrap_err().code, ErrorCode::OperationBlocked);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap_err().code,
+        ErrorCode::OperationBlocked
+    );
     assert_eq!(oid(p, "HEAD"), head);
     assert_eq!(read(p, "base.txt"), "alteração local\n");
     assert!(git_out(p, &["stash", "list"]).is_empty());
@@ -462,14 +511,24 @@ fn untracked_file_that_would_be_overwritten_blocks() {
     write(p, "login.txt", "meu arquivo local, ainda não rastreado\n");
 
     let pv = preview(&dir, "feature/login", "main").unwrap();
-    let b = pv.blockers.iter().find(|b| b.kind == BlockerKind::UntrackedOverwrite).unwrap();
+    let b = pv
+        .blockers
+        .iter()
+        .find(|b| b.kind == BlockerKind::UntrackedOverwrite)
+        .unwrap();
     assert_eq!(b.files, vec!["login.txt".to_string()]);
     assert!(!pv.can_execute);
 
     let head = oid(p, "HEAD");
-    assert_eq!(run_merge(&dir, &pv).unwrap_err().code, ErrorCode::OperationBlocked);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap_err().code,
+        ErrorCode::OperationBlocked
+    );
     assert_eq!(oid(p, "HEAD"), head);
-    assert_eq!(read(p, "login.txt"), "meu arquivo local, ainda não rastreado\n");
+    assert_eq!(
+        read(p, "login.txt"),
+        "meu arquivo local, ainda não rastreado\n"
+    );
 }
 
 #[test]
@@ -487,7 +546,11 @@ fn target_must_be_the_current_branch_and_no_silent_switch_happens() {
 
     let err = run_merge(&dir, &pv).unwrap_err();
     assert_eq!(err.code, ErrorCode::OperationBlocked);
-    assert_eq!(git_out(p, &["symbolic-ref", "--short", "HEAD"]), "feature/login", "sem troca silenciosa");
+    assert_eq!(
+        git_out(p, &["symbolic-ref", "--short", "HEAD"]),
+        "feature/login",
+        "sem troca silenciosa"
+    );
     assert_eq!(oid(p, "main"), main_before);
 }
 
@@ -502,7 +565,10 @@ fn detached_head_blocks() {
     assert!(has_blocker(&pv, BlockerKind::TargetNotCurrent));
     assert!(!pv.can_execute);
     let head = oid(p, "HEAD");
-    assert_eq!(run_merge(&dir, &pv).unwrap_err().code, ErrorCode::OperationBlocked);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap_err().code,
+        ErrorCode::OperationBlocked
+    );
     assert_eq!(oid(p, "HEAD"), head);
     assert_eq!(oid(p, "main"), head);
 }
@@ -523,7 +589,10 @@ fn rebase_in_progress_blocks() {
     let pv = preview(&dir, "outra", "main").unwrap();
     assert!(has_blocker(&pv, BlockerKind::OperationInProgress));
     assert!(!pv.can_execute);
-    assert_eq!(run_merge(&dir, &pv).unwrap_err().code, ErrorCode::OperationBlocked);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap_err().code,
+        ErrorCode::OperationBlocked
+    );
     // O rebase continua exatamente como estava.
     let after = get_status(&locate(), &root_of(&dir)).unwrap();
     assert_eq!(after.operation, Some(Operation::Rebase));
@@ -541,7 +610,11 @@ fn conflicting_merge_reports_files_and_is_never_a_success() {
     let feature_oid = oid(p, "feature/login");
 
     let pv = preview(&dir, "feature/login", "main").unwrap();
-    assert!(pv.can_execute, "conflito possível não impede a tentativa: {:?}", pv.blockers);
+    assert!(
+        pv.can_execute,
+        "conflito possível não impede a tentativa: {:?}",
+        pv.blockers
+    );
     let result = run_merge(&dir, &pv).unwrap();
 
     assert_eq!(result.outcome, MergeOutcome::Conflicts);
@@ -552,7 +625,10 @@ fn conflicting_merge_reports_files_and_is_never_a_success() {
     assert_ne!(result.exit_code, Some(0));
     assert_eq!(result.status.operation, Some(Operation::Merge));
     assert_eq!(result.status.summary.conflicted, 1);
-    assert!(!result.output.is_empty(), "a saída real do Git precisa ser devolvida");
+    assert!(
+        !result.output.is_empty(),
+        "a saída real do Git precisa ser devolvida"
+    );
 
     // Nada foi descartado ou resolvido sozinho: HEAD igual, marcadores de conflito no arquivo.
     assert_eq!(oid(p, "HEAD"), main_before);
@@ -568,13 +644,20 @@ fn merge_in_progress_and_previous_conflicts_block_new_merges() {
     let dir = setup_conflict();
     let p = dir.path();
     let pv = preview(&dir, "feature/login", "main").unwrap();
-    assert_eq!(run_merge(&dir, &pv).unwrap().outcome, MergeOutcome::Conflicts);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap().outcome,
+        MergeOutcome::Conflicts
+    );
 
     git(p, &["branch", "outra", "feature/login"]);
     let again = preview(&dir, "outra", "main").unwrap();
     assert!(has_blocker(&again, BlockerKind::OperationInProgress));
     assert!(has_blocker(&again, BlockerKind::Conflicts));
-    let conflict_blocker = again.blockers.iter().find(|b| b.kind == BlockerKind::Conflicts).unwrap();
+    let conflict_blocker = again
+        .blockers
+        .iter()
+        .find(|b| b.kind == BlockerKind::Conflicts)
+        .unwrap();
     assert_eq!(conflict_blocker.files, vec!["shared.txt".to_string()]);
     assert!(!again.can_execute);
 
@@ -591,7 +674,10 @@ fn conflicts_resolved_manually_allow_new_merges_again() {
     let dir = setup_conflict();
     let p = dir.path();
     let pv = preview(&dir, "feature/login", "main").unwrap();
-    assert_eq!(run_merge(&dir, &pv).unwrap().outcome, MergeOutcome::Conflicts);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap().outcome,
+        MergeOutcome::Conflicts
+    );
 
     // O usuário resolve manualmente (fora do aplicativo) e conclui.
     write(p, "shared.txt", "a\nRESOLVIDO\nc\n");
@@ -600,7 +686,12 @@ fn conflicts_resolved_manually_allow_new_merges_again() {
 
     let status = get_status(&locate(), &root_of(&dir)).unwrap();
     assert!(status.operation.is_none() && status.is_clean);
-    assert_eq!(git_out(p, &["rev-list", "--parents", "-n", "1", "HEAD"]).split(' ').count(), 3);
+    assert_eq!(
+        git_out(p, &["rev-list", "--parents", "-n", "1", "HEAD"])
+            .split(' ')
+            .count(),
+        3
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -629,9 +720,20 @@ fn main_requires_a_specific_confirmation_in_the_backend() {
     let pv = preview(&dir, "feature/login", "main").unwrap();
     let before = oid(p, "main");
 
-    for typed in [None, Some(""), Some("sim"), Some("MAIN"), Some("master"), Some("main ")] {
+    for typed in [
+        None,
+        Some(""),
+        Some("sim"),
+        Some("MAIN"),
+        Some("master"),
+        Some("main "),
+    ] {
         let err = merge_branches(&locate(), &request(&dir, &pv, true, typed)).unwrap_err();
-        assert_eq!(err.code, ErrorCode::OperationBlocked, "confirmação {typed:?}");
+        assert_eq!(
+            err.code,
+            ErrorCode::OperationBlocked,
+            "confirmação {typed:?}"
+        );
         assert_eq!(oid(p, "main"), before, "confirmação {typed:?}");
     }
     assert!(!p.join("login.txt").exists());
@@ -671,7 +773,9 @@ fn non_protected_target_only_needs_the_explicit_confirmation() {
     let pv = preview(&dir, "main", "feature/login").unwrap();
     let before = oid(p, "feature/login");
     assert_eq!(
-        merge_branches(&locate(), &request(&dir, &pv, false, None)).unwrap_err().code,
+        merge_branches(&locate(), &request(&dir, &pv, false, None))
+            .unwrap_err()
+            .code,
         ErrorCode::OperationBlocked
     );
     assert_eq!(oid(p, "feature/login"), before);
@@ -715,7 +819,10 @@ fn new_commit_on_target_after_preview_invalidates_the_review() {
     commit_all(p, "main mudou depois da prévia");
     let before = oid(p, "main");
 
-    assert_eq!(run_merge(&dir, &pv).unwrap_err().code, ErrorCode::StaleReview);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap_err().code,
+        ErrorCode::StaleReview
+    );
     assert_eq!(oid(p, "main"), before);
 }
 
@@ -727,7 +834,10 @@ fn switching_branch_after_preview_invalidates_the_review() {
     git(p, &["checkout", "-q", "feature/login"]);
     let main_before = oid(p, "main");
 
-    assert_eq!(run_merge(&dir, &pv).unwrap_err().code, ErrorCode::StaleReview);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap_err().code,
+        ErrorCode::StaleReview
+    );
     assert_eq!(oid(p, "main"), main_before);
 }
 
@@ -739,7 +849,10 @@ fn local_changes_after_preview_invalidate_the_review() {
     write(p, "novo-depois.txt", "x\n"); // arquivo não rastreado que não colide: ainda muda a revisão
     let before = oid(p, "main");
 
-    assert_eq!(run_merge(&dir, &pv).unwrap_err().code, ErrorCode::StaleReview);
+    assert_eq!(
+        run_merge(&dir, &pv).unwrap_err().code,
+        ErrorCode::StaleReview
+    );
     assert_eq!(oid(p, "main"), before);
 
     // Alteração em arquivo rastreado: também é recusada (stale, antes mesmo do bloqueio).
@@ -760,12 +873,18 @@ fn a_token_from_another_selection_is_rejected() {
     let mut req = request(&dir, &pv, true, Some("main"));
     req.source = "feature/login".into(); // mesma OID, mas outra branch: a revisão não vale
     let before = oid(p, "main");
-    assert_eq!(merge_branches(&locate(), &req).unwrap_err().code, ErrorCode::StaleReview);
+    assert_eq!(
+        merge_branches(&locate(), &req).unwrap_err().code,
+        ErrorCode::StaleReview
+    );
     assert_eq!(oid(p, "main"), before);
 
     let mut forged = request(&dir, &pv, true, Some("main"));
     forged.token = "token-inventado".into();
-    assert_eq!(merge_branches(&locate(), &forged).unwrap_err().code, ErrorCode::StaleReview);
+    assert_eq!(
+        merge_branches(&locate(), &forged).unwrap_err().code,
+        ErrorCode::StaleReview
+    );
     assert_eq!(oid(p, "main"), before);
 }
 
@@ -817,7 +936,11 @@ fn hook_rejecting_the_merge_commit_is_reported_as_failure_not_success() {
     let err = run_merge(&dir, &pv).unwrap_err();
     assert_eq!(err.code, ErrorCode::CommandFailed);
     assert!(err.message.contains("em andamento"), "{}", err.message);
-    assert!(err.details.as_deref().unwrap_or("").contains("recusado pelo hook"));
+    assert!(err
+        .details
+        .as_deref()
+        .unwrap_or("")
+        .contains("recusado pelo hook"));
     // O repositório é descrito como está: merge pendente, HEAD ainda no commit anterior.
     assert_eq!(oid(p, "HEAD"), main_before);
     let status = get_status(&locate(), &root_of(&dir)).unwrap();

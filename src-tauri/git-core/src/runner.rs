@@ -11,7 +11,7 @@ use crate::error::{ErrorCode, GitError, Result};
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     sync::Mutex,
     thread,
     time::{Duration, Instant},
@@ -50,6 +50,31 @@ const SCRUBBED_ENV: &[&str] = &[
     "GIT_PAGER",
     "GIT_CONFIG_PARAMETERS",
 ];
+
+/// Prefixos das variáveis que injetam configuração no Git (`GIT_CONFIG_COUNT` com
+/// `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>`): é o equivalente moderno de `git -c chave=valor`
+/// e, como ele, pode apontar para programas (`core.sshCommand`, `gpg.program`, `core.hooksPath`…).
+const INJECTED_CONFIG_PREFIXES: &[&str] = &["GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"];
+
+/// Remove do ambiente do Git as variáveis que injetam configuração. Assim como
+/// `GIT_CONFIG_PARAMETERS` (em `SCRUBBED_ENV`), elas não podem alterar o que o aplicativo executa.
+///
+/// Fica de fora, de propósito, a autenticação configurada pelo usuário fora do aplicativo
+/// (`GIT_SSH_COMMAND`, `GIT_ASKPASS`, agente SSH, Git Credential Manager), e também
+/// `GIT_CONFIG_GLOBAL` / `GIT_CONFIG_SYSTEM` / `GIT_CONFIG_NOSYSTEM`, que apenas escolhem quais
+/// arquivos de configuração do próprio usuário são lidos.
+fn scrub_injected_config(cmd: &mut Command) {
+    cmd.env_remove("GIT_CONFIG_COUNT");
+    for (name, _) in std::env::vars_os() {
+        let name_text = name.to_string_lossy();
+        if INJECTED_CONFIG_PREFIXES
+            .iter()
+            .any(|prefix| name_text.starts_with(prefix))
+        {
+            cmd.env_remove(&name);
+        }
+    }
+}
 
 #[derive(Debug, Clone)]
 pub struct RunOptions<'a> {
@@ -163,7 +188,10 @@ impl Git {
                 stdout: raw.stdout,
                 stdout_truncated: raw.stdout_truncated,
             }),
-            code => Err(classify_failure(code, &String::from_utf8_lossy(&raw.stderr))),
+            code => Err(classify_failure(
+                code,
+                &String::from_utf8_lossy(&raw.stderr),
+            )),
         }
     }
 
@@ -190,7 +218,11 @@ impl Git {
         let mut cmd = Command::new(&self.program);
         cmd.args(GLOBAL_ARGS)
             .args(args)
-            .stdin(if stdin.is_some() { Stdio::piped() } else { Stdio::null() })
+            .stdin(if stdin.is_some() {
+                Stdio::piped()
+            } else {
+                Stdio::null()
+            })
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .env("GIT_TERMINAL_PROMPT", "0")
@@ -200,10 +232,12 @@ impl Git {
         for var in SCRUBBED_ENV {
             cmd.env_remove(var);
         }
+        scrub_injected_config(&mut cmd);
         if let Some(dir) = cwd {
             cmd.current_dir(dir);
         }
         hide_console_window(&mut cmd);
+        isolate_process_group(&mut cmd);
 
         let mut child = cmd.spawn().map_err(|err| self.spawn_error(&err))?;
 
@@ -231,7 +265,7 @@ impl Git {
                 Ok(Some(status)) => break status,
                 Ok(None) => {
                     if Instant::now() >= deadline {
-                        let _ = child.kill();
+                        kill_process_tree(&mut child);
                         let _ = child.wait();
                         // Os leitores terminam quando os pipes fecham; não bloqueamos esperando por eles.
                         return Err(GitError::new(
@@ -246,7 +280,7 @@ impl Git {
                     pause = (pause * 2).min(Duration::from_millis(20));
                 }
                 Err(err) => {
-                    let _ = child.kill();
+                    kill_process_tree(&mut child);
                     return Err(GitError::new(
                         ErrorCode::GitUnavailable,
                         "Não foi possível acompanhar a execução do Git.",
@@ -311,7 +345,9 @@ fn classify_failure(code: Option<i32>, stderr: &str) -> GitError {
             "A pasta selecionada não é um repositório Git.",
         );
     }
-    if lower.contains("must be run in a work tree") || lower.contains("this operation must be run in a work tree") {
+    if lower.contains("must be run in a work tree")
+        || lower.contains("this operation must be run in a work tree")
+    {
         return GitError::new(
             ErrorCode::BareRepository,
             "Esta pasta não tem um diretório de trabalho (repositório bare ou pasta interna .git). \
@@ -398,3 +434,46 @@ fn hide_console_window(cmd: &mut Command) {
 
 #[cfg(not(windows))]
 fn hide_console_window(_cmd: &mut Command) {}
+
+/// No Unix, o Git passa a liderar o próprio grupo de processos. Assim, no timeout, o grupo
+/// inteiro (hooks, `ssh`, credential helpers, filtros) pode ser encerrado de uma vez.
+#[cfg(unix)]
+fn isolate_process_group(cmd: &mut Command) {
+    use std::os::unix::process::CommandExt;
+    cmd.process_group(0);
+}
+
+#[cfg(not(unix))]
+fn isolate_process_group(_cmd: &mut Command) {}
+
+/// Encerra o Git **e tudo o que ele iniciou**. `Child::kill` sozinho só atinge o processo do
+/// Git: um hook ou um `ssh` em andamento continuaria rodando depois de a operação ser dada
+/// como cancelada, e o usuário não saberia se o envio terminou ou não.
+///
+/// Sempre termina com `Child::kill` como garantia mínima caso a ferramenta do sistema falhe.
+fn kill_process_tree(child: &mut Child) {
+    #[cfg(unix)]
+    {
+        // O Git foi iniciado como líder de um grupo próprio (`isolate_process_group`):
+        // o PID dele é o do grupo, e `-PID` endereça o grupo inteiro.
+        let _ = Command::new("kill")
+            .args(["-KILL", "--", &format!("-{}", child.id())])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
+    }
+    #[cfg(windows)]
+    {
+        // `/T` inclui os processos filhos; `/F` força o encerramento.
+        let mut taskkill = Command::new("taskkill");
+        taskkill
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null());
+        hide_console_window(&mut taskkill);
+        let _ = taskkill.status();
+    }
+    let _ = child.kill();
+}

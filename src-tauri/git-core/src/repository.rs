@@ -228,8 +228,14 @@ mod tests {
 
     #[test]
     fn rejects_relative_and_empty_paths() {
-        assert_eq!(validate_directory("").unwrap_err().code, ErrorCode::InvalidPath);
-        assert_eq!(validate_directory("   ").unwrap_err().code, ErrorCode::InvalidPath);
+        assert_eq!(
+            validate_directory("").unwrap_err().code,
+            ErrorCode::InvalidPath
+        );
+        assert_eq!(
+            validate_directory("   ").unwrap_err().code,
+            ErrorCode::InvalidPath
+        );
         assert_eq!(
             validate_directory("relative/dir").unwrap_err().code,
             ErrorCode::InvalidPath

@@ -17,7 +17,10 @@ fn git_cmd(dir: &Path, args: &[&str]) -> std::process::Output {
     Command::new("git")
         .args(args)
         .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" })
+        .env(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        )
         .env("GIT_CONFIG_NOSYSTEM", "1")
         .output()
         .expect("git precisa estar instalado para os testes")
@@ -35,13 +38,21 @@ fn git(dir: &Path, args: &[&str]) {
 
 fn git_out(dir: &Path, args: &[&str]) -> String {
     let out = git_cmd(dir, args);
-    assert!(out.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {:?}: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
 /// Repositório com identidade configurada localmente (o app usa o Git sem variáveis de autor).
 fn init_repo() -> TempDir {
-    let dir = tempfile::Builder::new().prefix("gitflow-fase2-").tempdir().unwrap();
+    let dir = tempfile::Builder::new()
+        .prefix("gitflow-fase2-")
+        .tempdir()
+        .unwrap();
     git(dir.path(), &["init", "-q", "-b", "main"]);
     git(dir.path(), &["config", "user.name", "Teste"]);
     git(dir.path(), &["config", "user.email", "teste@example.com"]);
@@ -67,7 +78,10 @@ fn commit_all(dir: &Path, message: &str) {
 }
 
 fn root_of(dir: &TempDir) -> String {
-    fs::canonicalize(dir.path()).unwrap().to_string_lossy().into_owned()
+    fs::canonicalize(dir.path())
+        .unwrap()
+        .to_string_lossy()
+        .into_owned()
 }
 
 fn locate() -> Git {
@@ -86,7 +100,11 @@ fn review_request(dir: &TempDir, files: &[&str]) -> ReviewRequest {
 }
 
 /// Revisão + commit, como o aplicativo faz.
-fn commit_files(dir: &TempDir, files: &[&str], message: &str) -> gitflow_git::Result<gitflow_git::CommitResult> {
+fn commit_files(
+    dir: &TempDir,
+    files: &[&str],
+    message: &str,
+) -> gitflow_git::Result<gitflow_git::CommitResult> {
     let git = locate();
     let review = prepare_commit_review(&git, &review_request(dir, files))?;
     create_commit(
@@ -119,14 +137,30 @@ fn lists_only_local_branches_and_marks_the_current_one() {
     let dir = base_repo();
     git(dir.path(), &["branch", "feature/x"]);
     // Uma referência remota não pode aparecer como branch local.
-    git(dir.path(), &["update-ref", "refs/remotes/origin/remota", "HEAD"]);
+    git(
+        dir.path(),
+        &["update-ref", "refs/remotes/origin/remota", "HEAD"],
+    );
 
     let list = list_branches(&locate(), &root_of(&dir)).unwrap();
     let names: Vec<&str> = list.branches.iter().map(|b| b.name.as_str()).collect();
     assert_eq!(names, vec!["feature/x", "main"]);
     assert_eq!(list.current.as_deref(), Some("main"));
-    assert!(list.branches.iter().find(|b| b.name == "main").unwrap().current);
-    assert!(!list.branches.iter().find(|b| b.name == "feature/x").unwrap().current);
+    assert!(
+        list.branches
+            .iter()
+            .find(|b| b.name == "main")
+            .unwrap()
+            .current
+    );
+    assert!(
+        !list
+            .branches
+            .iter()
+            .find(|b| b.name == "feature/x")
+            .unwrap()
+            .current
+    );
     assert!(!list.detached && !list.unborn);
 }
 
@@ -161,7 +195,10 @@ fn creates_branch_without_switching() {
     assert_eq!(created.name, "feature/nova");
     assert_eq!(created.oid, head(dir.path()));
     // A branch atual não muda silenciosamente.
-    assert_eq!(git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]), "main");
+    assert_eq!(
+        git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]),
+        "main"
+    );
     assert!(!git_out(dir.path(), &["branch", "--list", "feature/nova"]).is_empty());
 }
 
@@ -169,7 +206,21 @@ fn creates_branch_without_switching() {
 fn rejects_invalid_branch_names_without_touching_git_refs() {
     let dir = base_repo();
     let before = git_out(dir.path(), &["for-each-ref"]);
-    for name in ["", "  ", "com espaço", "-opcao", "--force", "a..b", "x.lock", "a//b", "HEAD", "@{-1}", "a~b", "a:b", "a\\b"] {
+    for name in [
+        "",
+        "  ",
+        "com espaço",
+        "-opcao",
+        "--force",
+        "a..b",
+        "x.lock",
+        "a//b",
+        "HEAD",
+        "@{-1}",
+        "a~b",
+        "a:b",
+        "a\\b",
+    ] {
         let err = create_branch(&locate(), &create_req(&dir, name, "main")).unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidArgument, "nome {name:?}");
     }
@@ -209,7 +260,10 @@ fn switches_branch_in_clean_repository_and_reports_real_result() {
     let result = switch_branch(&locate(), &switch_req(&dir, "outra")).unwrap();
     assert_eq!(result.current, "outra");
     assert_eq!(result.previous.as_deref(), Some("main"));
-    assert_eq!(git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]), "outra");
+    assert_eq!(
+        git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]),
+        "outra"
+    );
 }
 
 #[test]
@@ -222,7 +276,10 @@ fn blocks_switch_when_tracked_changes_exist_and_preserves_them() {
 
     let err = switch_branch(&locate(), &switch_req(&dir, "outra")).unwrap_err();
     assert_eq!(err.code, ErrorCode::OperationBlocked);
-    assert_eq!(git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]), "main");
+    assert_eq!(
+        git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]),
+        "main"
+    );
     assert_eq!(read(dir.path(), "a.txt"), "alterado, não preparado\n");
     assert_eq!(read(dir.path(), "b.txt"), "alterado e preparado\n");
     assert!(git_out(dir.path(), &["diff", "--cached", "--name-only"]).contains("b.txt"));
@@ -239,8 +296,14 @@ fn lets_git_refuse_a_switch_that_would_overwrite_untracked_files() {
 
     let err = switch_branch(&locate(), &switch_req(&dir, "outra")).unwrap_err();
     assert_eq!(err.code, ErrorCode::OperationBlocked);
-    assert_eq!(read(dir.path(), "novo.txt"), "arquivo local não rastreado\n");
-    assert_eq!(git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]), "main");
+    assert_eq!(
+        read(dir.path(), "novo.txt"),
+        "arquivo local não rastreado\n"
+    );
+    assert_eq!(
+        git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]),
+        "main"
+    );
 }
 
 #[test]
@@ -252,7 +315,10 @@ fn rejects_missing_target_and_same_branch() {
     assert_eq!(err.code, ErrorCode::InvalidArgument);
     let err = switch_branch(&locate(), &switch_req(&dir, "--force")).unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidArgument);
-    assert_eq!(git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]), "main");
+    assert_eq!(
+        git_out(dir.path(), &["symbolic-ref", "--short", "HEAD"]),
+        "main"
+    );
 }
 
 // ----------------------------------------------------------------------------
@@ -276,7 +342,10 @@ fn commits_only_the_selected_file_and_leaves_the_others_untouched() {
     let status = get_status(&locate(), &root_of(&dir)).unwrap();
     let paths: Vec<&str> = status.files.iter().map(|f| f.path.as_str()).collect();
     assert_eq!(paths, vec!["b.txt", "c.txt"]);
-    assert!(status.files.iter().all(|f| f.index.is_none() && f.worktree.is_some()));
+    assert!(status
+        .files
+        .iter()
+        .all(|f| f.index.is_none() && f.worktree.is_some()));
 }
 
 #[test]
@@ -292,15 +361,27 @@ fn preserves_previously_staged_work_that_was_not_selected() {
     commit_files(&dir, &["a.txt"], "só o a").unwrap();
 
     // b.txt NÃO entrou no commit e continua preparado, com o mesmo conteúdo.
-    assert_eq!(git_out(dir.path(), &["show", "--name-only", "--format=", "HEAD"]), "a.txt");
-    assert_eq!(git_out(dir.path(), &["diff", "--cached", "--name-only"]), "b.txt");
+    assert_eq!(
+        git_out(dir.path(), &["show", "--name-only", "--format=", "HEAD"]),
+        "a.txt"
+    );
+    assert_eq!(
+        git_out(dir.path(), &["diff", "--cached", "--name-only"]),
+        "b.txt"
+    );
     assert_eq!(read(dir.path(), "b.txt"), "b preparado antes\n");
 }
 
 #[test]
 fn handles_untracked_files_including_hostile_names() {
     let dir = base_repo();
-    let names = ["novo arquivo.txt", "-começa-com-hífen.txt", "colchetes [1] *.txt", "ação ç.txt", "dir com espaço/aninhado/x.txt"];
+    let names = [
+        "novo arquivo.txt",
+        "-começa-com-hífen.txt",
+        "colchetes [1] *.txt",
+        "ação ç.txt",
+        "dir com espaço/aninhado/x.txt",
+    ];
     for n in names {
         write(dir.path(), n, "novo\n");
     }
@@ -311,7 +392,15 @@ fn handles_untracked_files_including_hostile_names() {
     for n in names {
         let tracked = git_out(
             dir.path(),
-            &["--literal-pathspecs", "-c", "core.quotepath=off", "ls-files", "--error-unmatch", "--", n],
+            &[
+                "--literal-pathspecs",
+                "-c",
+                "core.quotepath=off",
+                "ls-files",
+                "--error-unmatch",
+                "--",
+                n,
+            ],
         );
         assert_eq!(tracked, n);
     }
@@ -326,7 +415,11 @@ fn partially_staged_file_is_reviewed_and_committed_as_its_current_content() {
     let dir = base_repo();
     write(dir.path(), "a.txt", "a\nlinha preparada\n");
     git(dir.path(), &["add", "a.txt"]);
-    write(dir.path(), "a.txt", "a\nlinha preparada\nlinha não preparada\n");
+    write(
+        dir.path(),
+        "a.txt",
+        "a\nlinha preparada\nlinha não preparada\n",
+    );
 
     let review = prepare_commit_review(&locate(), &review_request(&dir, &["a.txt"])).unwrap();
     assert!(review.files[0].has_staged && review.files[0].has_unstaged);
@@ -346,7 +439,10 @@ fn partially_staged_file_is_reviewed_and_committed_as_its_current_content() {
     assert_eq!(diff.additions, 2);
 
     commit_files(&dir, &["a.txt"], "parcial").unwrap();
-    assert_eq!(git_out(dir.path(), &["show", "HEAD:a.txt"]), "a\nlinha preparada\nlinha não preparada");
+    assert_eq!(
+        git_out(dir.path(), &["show", "HEAD:a.txt"]),
+        "a\nlinha preparada\nlinha não preparada"
+    );
     assert!(git_out(dir.path(), &["status", "--porcelain"]).is_empty());
 }
 
@@ -356,7 +452,9 @@ fn renamed_files_are_committed_with_both_paths() {
     git(dir.path(), &["mv", "a.txt", "renomeado.txt"]);
     commit_files(&dir, &["renomeado.txt"], "renomeia").unwrap();
     assert!(git_out(dir.path(), &["ls-tree", "--name-only", "HEAD"]).contains("renomeado.txt"));
-    assert!(!git_out(dir.path(), &["ls-tree", "--name-only", "HEAD"]).lines().any(|l| l == "a.txt"));
+    assert!(!git_out(dir.path(), &["ls-tree", "--name-only", "HEAD"])
+        .lines()
+        .any(|l| l == "a.txt"));
 }
 
 #[test]
@@ -364,7 +462,9 @@ fn deleted_files_can_be_selected() {
     let dir = base_repo();
     fs::remove_file(dir.path().join("a.txt")).unwrap();
     commit_files(&dir, &["a.txt"], "remove a").unwrap();
-    assert!(!git_out(dir.path(), &["ls-tree", "--name-only", "HEAD"]).lines().any(|l| l == "a.txt"));
+    assert!(!git_out(dir.path(), &["ls-tree", "--name-only", "HEAD"])
+        .lines()
+        .any(|l| l == "a.txt"));
 }
 
 #[test]
@@ -413,14 +513,18 @@ fn rejects_unsafe_or_unknown_selections() {
     for bad in ["../fora.txt", "/etc/passwd", "nao-alterado.txt", "b.txt"] {
         let err = prepare_commit_review(&locate(), &review_request(&dir, &[bad])).unwrap_err();
         assert!(
-            matches!(err.code, ErrorCode::InvalidArgument | ErrorCode::StaleReview),
+            matches!(
+                err.code,
+                ErrorCode::InvalidArgument | ErrorCode::StaleReview
+            ),
             "{bad:?} -> {:?}",
             err.code
         );
     }
     let err = prepare_commit_review(&locate(), &review_request(&dir, &[])).unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidArgument);
-    let err = prepare_commit_review(&locate(), &review_request(&dir, &["a.txt", "a.txt"])).unwrap_err();
+    let err =
+        prepare_commit_review(&locate(), &review_request(&dir, &["a.txt", "a.txt"])).unwrap_err();
     assert_eq!(err.code, ErrorCode::InvalidArgument);
 }
 
@@ -457,7 +561,10 @@ fn review_content_matches_committed_content_and_stale_review_is_refused() {
     let review2 = prepare_commit_review(&git, &review_request(&dir, &["a.txt"])).unwrap();
     assert_ne!(review.fingerprint, review2.fingerprint);
     commit_files(&dir, &["a.txt"], "ok").unwrap();
-    assert_eq!(git_out(dir.path(), &["show", "HEAD:a.txt"]), "segunda versão, não revisada");
+    assert_eq!(
+        git_out(dir.path(), &["show", "HEAD:a.txt"]),
+        "segunda versão, não revisada"
+    );
 }
 
 #[test]
@@ -500,7 +607,10 @@ fn successful_commit_reports_the_real_hash_branch_and_files() {
     assert_eq!(result.files.len(), 1);
     assert_eq!(result.files[0].status, "M");
     assert!(result.summary.is_some());
-    assert_eq!(git_out(dir.path(), &["log", "-1", "--format=%B"]), "-mensagem com hífen\n\ncorpo");
+    assert_eq!(
+        git_out(dir.path(), &["log", "-1", "--format=%B"]),
+        "-mensagem com hífen\n\ncorpo"
+    );
 
     // Estado depois do commit: limpo.
     let status = get_status(&locate(), &root_of(&dir)).unwrap();
@@ -542,7 +652,10 @@ fn failed_commit_keeps_user_data_and_restores_untracked_state() {
 #[test]
 fn never_pushes_and_never_touches_remotes() {
     let dir = base_repo();
-    let remote = tempfile::Builder::new().prefix("gitflow-remoto-").tempdir().unwrap();
+    let remote = tempfile::Builder::new()
+        .prefix("gitflow-remoto-")
+        .tempdir()
+        .unwrap();
     git(remote.path(), &["init", "-q", "--bare", "-b", "main"]);
     let remote_path = remote.path().to_string_lossy().into_owned();
     git(dir.path(), &["remote", "add", "origin", &remote_path]);

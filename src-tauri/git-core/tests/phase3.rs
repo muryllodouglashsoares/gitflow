@@ -6,8 +6,8 @@
 
 use gitflow_git::{
     fetch_remote, get_status, get_sync_status, lock::RepoGuard, open_repository, pull_branch,
-    push_branch, ErrorCode, FetchRequest, Git, PullOutcome, PullRequest, PullStrategy,
-    PushRequest, SyncState, SyncTarget,
+    push_branch, ErrorCode, FetchRequest, Git, PullOutcome, PullRequest, PullStrategy, PushRequest,
+    SyncState, SyncTarget,
 };
 use std::{fs, path::Path, process::Command, sync::Once};
 use tempfile::TempDir;
@@ -19,7 +19,10 @@ use tempfile::TempDir;
 fn isolate_git_config() {
     static ONCE: Once = Once::new();
     ONCE.call_once(|| {
-        std::env::set_var("GIT_CONFIG_GLOBAL", if cfg!(windows) { "NUL" } else { "/dev/null" });
+        std::env::set_var(
+            "GIT_CONFIG_GLOBAL",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
+        );
         std::env::set_var("GIT_CONFIG_NOSYSTEM", "1");
     });
 }
@@ -46,7 +49,12 @@ fn run_git(dir: &Path, args: &[&str]) {
 
 fn git_out(dir: &Path, args: &[&str]) -> String {
     let out = git_cmd(dir, args);
-    assert!(out.status.success(), "git {:?}: {}", args, String::from_utf8_lossy(&out.stderr));
+    assert!(
+        out.status.success(),
+        "git {:?}: {}",
+        args,
+        String::from_utf8_lossy(&out.stderr)
+    );
     String::from_utf8_lossy(&out.stdout).trim().to_string()
 }
 
@@ -58,7 +66,10 @@ fn configure_identity(dir: &Path) {
 
 fn new_repo() -> TempDir {
     isolate_git_config();
-    let dir = tempfile::Builder::new().prefix("gitflow-fase3-").tempdir().unwrap();
+    let dir = tempfile::Builder::new()
+        .prefix("gitflow-fase3-")
+        .tempdir()
+        .unwrap();
     run_git(dir.path(), &["init", "-q", "-b", "main"]);
     configure_identity(dir.path());
     dir
@@ -66,7 +77,10 @@ fn new_repo() -> TempDir {
 
 fn bare_remote() -> TempDir {
     isolate_git_config();
-    let dir = tempfile::Builder::new().prefix("gitflow-fase3-remoto-").tempdir().unwrap();
+    let dir = tempfile::Builder::new()
+        .prefix("gitflow-fase3-remoto-")
+        .tempdir()
+        .unwrap();
     run_git(dir.path(), &["init", "-q", "--bare", "-b", "main"]);
     dir
 }
@@ -91,7 +105,10 @@ fn commit_file(dir: &Path, rel: &str, content: &str, message: &str) {
 
 fn clone_of(remote: &Path) -> TempDir {
     isolate_git_config();
-    let dir = tempfile::Builder::new().prefix("gitflow-fase3-clone-").tempdir().unwrap();
+    let dir = tempfile::Builder::new()
+        .prefix("gitflow-fase3-clone-")
+        .tempdir()
+        .unwrap();
     run_git(dir.path(), &["clone", "-q", remote.to_str().unwrap(), "."]);
     configure_identity(dir.path());
     dir
@@ -107,7 +124,10 @@ fn pair() -> Pair {
     let remote = bare_remote();
     let local = new_repo();
     commit_file(local.path(), "base.txt", "base\n", "base");
-    run_git(local.path(), &["remote", "add", "origin", remote.path().to_str().unwrap()]);
+    run_git(
+        local.path(),
+        &["remote", "add", "origin", remote.path().to_str().unwrap()],
+    );
     run_git(local.path(), &["push", "-q", "-u", "origin", "main"]);
     Pair { remote, local }
 }
@@ -116,7 +136,10 @@ fn pair() -> Pair {
 fn feature_pair() -> Pair {
     let pair = pair();
     run_git(pair.local.path(), &["checkout", "-q", "-b", "feature"]);
-    run_git(pair.local.path(), &["push", "-q", "-u", "origin", "feature"]);
+    run_git(
+        pair.local.path(),
+        &["push", "-q", "-u", "origin", "feature"],
+    );
     pair
 }
 
@@ -126,7 +149,9 @@ fn git_handle() -> Git {
 }
 
 fn repo_path(git: &Git, dir: &TempDir) -> String {
-    open_repository(git, dir.path().to_str().unwrap()).unwrap().path
+    open_repository(git, dir.path().to_str().unwrap())
+        .unwrap()
+        .path
 }
 
 fn target(branch: &str, remote_branch: &str) -> SyncTarget {
@@ -138,11 +163,17 @@ fn target(branch: &str, remote_branch: &str) -> SyncTarget {
 }
 
 fn fetch_req(path: &str, remote: &str) -> FetchRequest {
-    FetchRequest { repo_path: path.into(), remote: remote.into() }
+    FetchRequest {
+        repo_path: path.into(),
+        remote: remote.into(),
+    }
 }
 
 fn pull_req(path: &str, branch: &str, remote_branch: &str) -> PullRequest {
-    PullRequest { repo_path: path.into(), target: target(branch, remote_branch) }
+    PullRequest {
+        repo_path: path.into(),
+        target: target(branch, remote_branch),
+    }
 }
 
 fn push_req(path: &str, branch: &str, remote_branch: &str, confirm: bool) -> PushRequest {
@@ -184,7 +215,10 @@ fn remote_without_upstream_is_distinguished_and_blocks_pull_and_push() {
     let remote = bare_remote();
     let dir = new_repo();
     commit_file(dir.path(), "a.txt", "1\n", "c1");
-    run_git(dir.path(), &["remote", "add", "origin", remote.path().to_str().unwrap()]);
+    run_git(
+        dir.path(),
+        &["remote", "add", "origin", remote.path().to_str().unwrap()],
+    );
     let path = repo_path(&git, &dir);
 
     let sync = get_sync_status(&git, &path).unwrap();
@@ -197,7 +231,10 @@ fn remote_without_upstream_is_distinguished_and_blocks_pull_and_push() {
     assert_eq!(err.code, ErrorCode::OperationBlocked);
     assert!(err.message.contains("upstream"));
     // O aplicativo não cria o upstream por conta própria.
-    assert_eq!(get_sync_status(&git, &path).unwrap().state, SyncState::NoUpstream);
+    assert_eq!(
+        get_sync_status(&git, &path).unwrap().state,
+        SyncState::NoUpstream
+    );
     assert!(git_out(remote.path(), &["branch", "--list"]).is_empty());
 }
 
@@ -207,9 +244,15 @@ fn upstream_configured_but_never_fetched_is_not_reported_as_synced() {
     let remote = bare_remote();
     let dir = new_repo();
     commit_file(dir.path(), "a.txt", "1\n", "c1");
-    run_git(dir.path(), &["remote", "add", "origin", remote.path().to_str().unwrap()]);
+    run_git(
+        dir.path(),
+        &["remote", "add", "origin", remote.path().to_str().unwrap()],
+    );
     run_git(dir.path(), &["config", "branch.main.remote", "origin"]);
-    run_git(dir.path(), &["config", "branch.main.merge", "refs/heads/main"]);
+    run_git(
+        dir.path(),
+        &["config", "branch.main.merge", "refs/heads/main"],
+    );
     let path = repo_path(&git, &dir);
 
     let sync = get_sync_status(&git, &path).unwrap();
@@ -246,7 +289,10 @@ fn synced_ahead_behind_and_diverged_states_follow_the_real_refs() {
     let other = clone_of(pair.remote.path());
     commit_file(other.path(), "remoto.txt", "r\n", "remoto");
     run_git(other.path(), &["push", "-q", "origin", "main"]);
-    assert_eq!(get_sync_status(&git, &path).unwrap().state, SyncState::Ahead);
+    assert_eq!(
+        get_sync_status(&git, &path).unwrap().state,
+        SyncState::Ahead
+    );
 
     // Depois do fetch, a divergência aparece.
     fetch_remote(&git, &fetch_req(&path, "origin")).unwrap();
@@ -265,7 +311,10 @@ fn behind_state_appears_only_after_fetch() {
     commit_file(other.path(), "novo.txt", "n\n", "novo");
     run_git(other.path(), &["push", "-q", "origin", "main"]);
 
-    assert_eq!(get_sync_status(&git, &path).unwrap().state, SyncState::Synced);
+    assert_eq!(
+        get_sync_status(&git, &path).unwrap().state,
+        SyncState::Synced
+    );
     let result = fetch_remote(&git, &fetch_req(&path, "origin")).unwrap();
     assert!(result.updated_refs >= 1);
     assert_eq!(result.sync.state, SyncState::Behind);
@@ -278,12 +327,23 @@ fn credentials_in_remote_urls_are_never_exposed() {
     let git = git_handle();
     let dir = new_repo();
     commit_file(dir.path(), "a.txt", "1\n", "c1");
-    run_git(dir.path(), &["remote", "add", "origin", "https://usuario:segredo123@127.0.0.1:1/x.git"]);
+    run_git(
+        dir.path(),
+        &[
+            "remote",
+            "add",
+            "origin",
+            "https://usuario:segredo123@127.0.0.1:1/x.git",
+        ],
+    );
     let path = repo_path(&git, &dir);
 
     let sync = get_sync_status(&git, &path).unwrap();
     let remote = &sync.remotes[0];
-    assert_eq!(remote.fetch_url.as_deref(), Some("https://127.0.0.1:1/x.git"));
+    assert_eq!(
+        remote.fetch_url.as_deref(),
+        Some("https://127.0.0.1:1/x.git")
+    );
     assert!(!format!("{sync:?}").contains("segredo123"));
 
     // Falha de conexão (porta recusada, sem depender da internet): erro de rede, sem segredo.
@@ -310,8 +370,14 @@ fn fetch_updates_remote_refs_without_touching_the_work_tree_or_branch() {
 
     let result = fetch_remote(&git, &fetch_req(&path, "origin")).unwrap();
     assert_eq!(result.remote, "origin");
-    assert_eq!(git_out(pair.local.path(), &["rev-parse", "HEAD"]), head_before);
-    assert!(!pair.local.path().join("novo.txt").exists(), "fetch não integra nada");
+    assert_eq!(
+        git_out(pair.local.path(), &["rev-parse", "HEAD"]),
+        head_before
+    );
+    assert!(
+        !pair.local.path().join("novo.txt").exists(),
+        "fetch não integra nada"
+    );
     assert!(get_status(&git, &path).unwrap().is_clean);
 
     // Um segundo fetch não acha novidades.
@@ -325,7 +391,14 @@ fn fetch_only_accepts_remotes_that_exist_and_never_arguments() {
     let pair = pair();
     let path = repo_path(&git, &pair.local);
 
-    for bad in ["", "naoexiste", "--upload-pack=calc", "-v", "https://evil.example/x.git", "origin extra"] {
+    for bad in [
+        "",
+        "naoexiste",
+        "--upload-pack=calc",
+        "-v",
+        "https://evil.example/x.git",
+        "origin extra",
+    ] {
         let err = fetch_remote(&git, &fetch_req(&path, bad)).unwrap_err();
         assert_eq!(err.code, ErrorCode::InvalidArgument, "remoto {bad:?}");
     }
@@ -338,13 +411,24 @@ fn fetch_failure_is_reported_and_a_retry_works_after_fixing_the_remote() {
     let path = repo_path(&git, &pair.local);
     let good_url = pair.remote.path().to_str().unwrap().to_string();
 
-    run_git(pair.local.path(), &["remote", "set-url", "origin", "/caminho/que/nao/existe/remoto.git"]);
+    run_git(
+        pair.local.path(),
+        &[
+            "remote",
+            "set-url",
+            "origin",
+            "/caminho/que/nao/existe/remoto.git",
+        ],
+    );
     let err = fetch_remote(&git, &fetch_req(&path, "origin")).unwrap_err();
     assert_eq!(err.code, ErrorCode::RemoteNotFound, "{err:?}");
     assert!(err.details.is_some());
 
     // A trava foi liberada e uma nova tentativa funciona.
-    run_git(pair.local.path(), &["remote", "set-url", "origin", &good_url]);
+    run_git(
+        pair.local.path(),
+        &["remote", "set-url", "origin", &good_url],
+    );
     let ok = fetch_remote(&git, &fetch_req(&path, "origin")).unwrap();
     assert_eq!(ok.sync.state, SyncState::Synced);
 }
@@ -413,7 +497,10 @@ fn pull_is_blocked_by_local_changes_and_never_discards_them() {
     run_git(pair.local.path(), &["add", "base.txt"]);
     let err = pull_branch(&git, &pull_req(&path, "main", "main")).unwrap_err();
     assert_eq!(err.code, ErrorCode::OperationBlocked);
-    assert_eq!(git_out(pair.local.path(), &["diff", "--cached", "--name-only"]), "base.txt");
+    assert_eq!(
+        git_out(pair.local.path(), &["diff", "--cached", "--name-only"]),
+        "base.txt"
+    );
 
     // Nada de stash, reset ou limpeza silenciosa.
     assert!(git_out(pair.local.path(), &["stash", "list"]).is_empty());
@@ -551,7 +638,10 @@ fn push_sends_only_the_current_branch_to_its_upstream_and_confirms_the_result() 
     assert_eq!(result.pushed_commits, 1);
     assert_eq!(result.local_oid, local_head);
     assert_eq!(result.sync.state, SyncState::Synced);
-    assert_eq!(git_out(pair.remote.path(), &["rev-parse", "feature"]), local_head);
+    assert_eq!(
+        git_out(pair.remote.path(), &["rev-parse", "feature"]),
+        local_head
+    );
     assert!(git_out(pair.remote.path(), &["branch", "--list", "nao-enviar"]).is_empty());
 }
 
@@ -566,11 +656,17 @@ fn push_to_main_or_master_needs_explicit_extra_confirmation() {
 
     let err = push_branch(&git, &push_req(&path, "main", "main", false)).unwrap_err();
     assert_eq!(err.code, ErrorCode::OperationBlocked);
-    assert_eq!(git_out(pair.remote.path(), &["rev-parse", "main"]), remote_before);
+    assert_eq!(
+        git_out(pair.remote.path(), &["rev-parse", "main"]),
+        remote_before
+    );
 
     let ok = push_branch(&git, &push_req(&path, "main", "main", true)).unwrap();
     assert_eq!(ok.sync.state, SyncState::Synced);
-    assert_eq!(git_out(pair.remote.path(), &["rev-parse", "main"]), local_head);
+    assert_eq!(
+        git_out(pair.remote.path(), &["rev-parse", "main"]),
+        local_head
+    );
 }
 
 #[test]
@@ -590,7 +686,10 @@ fn rejected_push_is_reported_as_failure_and_the_remote_is_left_intact() {
     let err = push_branch(&git, &push_req(&path, "feature", "feature", false)).unwrap_err();
     assert_eq!(err.code, ErrorCode::PushRejected, "{err:?}");
     assert!(err.message.contains("Nada foi enviado"));
-    assert_eq!(git_out(pair.remote.path(), &["rev-parse", "feature"]), remote_head);
+    assert_eq!(
+        git_out(pair.remote.path(), &["rev-parse", "feature"]),
+        remote_head
+    );
 
     // Depois do fetch o aplicativo passa a bloquear antes de chamar o Git.
     fetch_remote(&git, &fetch_req(&path, "origin")).unwrap();
@@ -611,14 +710,24 @@ fn push_rejected_by_a_server_side_hook_is_a_push_failure_not_a_success() {
 
     // Política do remoto: um hook pre-receive que recusa tudo.
     let hook = pair.remote.path().join("hooks").join("pre-receive");
-    fs::write(&hook, "#!/bin/sh\necho 'politica do servidor' >&2\nexit 1\n").unwrap();
+    fs::write(
+        &hook,
+        "#!/bin/sh\necho 'politica do servidor' >&2\nexit 1\n",
+    )
+    .unwrap();
     fs::set_permissions(&hook, fs::Permissions::from_mode(0o755)).unwrap();
     let remote_before = git_out(pair.remote.path(), &["rev-parse", "feature"]);
 
     let err = push_branch(&git, &push_req(&path, "feature", "feature", false)).unwrap_err();
     assert_eq!(err.code, ErrorCode::PushRejected, "{err:?}");
-    assert_eq!(git_out(pair.remote.path(), &["rev-parse", "feature"]), remote_before);
-    assert_eq!(get_sync_status(&git, &path).unwrap().state, SyncState::Ahead);
+    assert_eq!(
+        git_out(pair.remote.path(), &["rev-parse", "feature"]),
+        remote_before
+    );
+    assert_eq!(
+        get_sync_status(&git, &path).unwrap().state,
+        SyncState::Ahead
+    );
 }
 
 #[test]
@@ -653,7 +762,10 @@ fn push_is_blocked_when_behind_or_without_a_branch() {
 fn whole_flow_works_with_spaces_and_accents_in_paths() {
     isolate_git_config();
     let git = git_handle();
-    let root = tempfile::Builder::new().prefix("gitflow fase3 ação ").tempdir().unwrap();
+    let root = tempfile::Builder::new()
+        .prefix("gitflow fase3 ação ")
+        .tempdir()
+        .unwrap();
     let remote = root.path().join("remoto com espaço.git");
     let local = root.path().join("repositório local");
     fs::create_dir_all(&remote).unwrap();
@@ -662,7 +774,10 @@ fn whole_flow_works_with_spaces_and_accents_in_paths() {
     run_git(&local, &["init", "-q", "-b", "main"]);
     configure_identity(&local);
     commit_file(&local, "base.txt", "b\n", "base");
-    run_git(&local, &["remote", "add", "origin", remote.to_str().unwrap()]);
+    run_git(
+        &local,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
     run_git(&local, &["push", "-q", "-u", "origin", "main"]);
     let path = open_repository(&git, local.to_str().unwrap()).unwrap().path;
 
@@ -707,7 +822,10 @@ fn failed_operations_never_fall_back_to_destructive_commands() {
         "\"--no-verify\"",
         "\"--autostash\"",
     ] {
-        assert!(!production.contains(forbidden), "argumento proibido encontrado: {forbidden}");
+        assert!(
+            !production.contains(forbidden),
+            "argumento proibido encontrado: {forbidden}"
+        );
     }
 
     // Garantia dinâmica: depois de falhas de pull, o histórico e os arquivos continuam como estavam.
@@ -727,7 +845,10 @@ fn failed_operations_never_fall_back_to_destructive_commands() {
     let err = pull_branch(&git, &pull_req(&path, "main", "main")).unwrap_err();
     assert_eq!(err.code, ErrorCode::OperationBlocked, "{err:?}");
     assert_eq!(git_out(pair.local.path(), &["rev-parse", "HEAD"]), head);
-    assert_eq!(git_out(pair.local.path(), &["reflog", "--format=%H"]), reflog);
+    assert_eq!(
+        git_out(pair.local.path(), &["reflog", "--format=%H"]),
+        reflog
+    );
     assert!(git_out(pair.local.path(), &["stash", "list"]).is_empty());
     assert_eq!(read(pair.local.path(), "local.txt"), "l\n");
     assert!(get_status(&git, &path).unwrap().operation.is_none());

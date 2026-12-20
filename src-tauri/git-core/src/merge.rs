@@ -22,7 +22,9 @@
 //!   informado quando o estado real do Git o comprova, e conflitos nunca são apresentados como sucesso.
 
 use crate::{
-    branches::{check_branch_name_syntax, head_state, operation_name, read_local_branches, BranchEntry},
+    branches::{
+        check_branch_name_syntax, head_state, operation_name, read_local_branches, BranchEntry,
+    },
     error::{truncate_chars, ErrorCode, GitError, Result},
     lock::RepoGuard,
     remote::{redact, PROTECTED_NAMES},
@@ -267,7 +269,11 @@ fn run_read(git: &Git, root: &Path, args: &[&str]) -> Result<RawOutput> {
 
 /// `git merge-base --is-ancestor <ancestor> <descendant>` (códigos: 0 = sim, 1 = não).
 fn is_ancestor(git: &Git, root: &Path, ancestor: &str, descendant: &str) -> Result<bool> {
-    let raw = run_read(git, root, &["merge-base", "--is-ancestor", ancestor, descendant])?;
+    let raw = run_read(
+        git,
+        root,
+        &["merge-base", "--is-ancestor", ancestor, descendant],
+    )?;
     match raw.exit_code {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
@@ -340,7 +346,14 @@ fn paths_changed(git: &Git, root: &Path, base: &str, source_ref: &str) -> Result
     let raw = run_read(
         git,
         root,
-        &["diff", "--name-only", "--no-renames", "-z", base, source_ref],
+        &[
+            "diff",
+            "--name-only",
+            "--no-renames",
+            "-z",
+            base,
+            source_ref,
+        ],
     )?;
     if raw.exit_code != Some(0) {
         return Err(GitError::new(
@@ -359,7 +372,12 @@ fn paths_changed(git: &Git, root: &Path, base: &str, source_ref: &str) -> Result
 
 /// Simula a integração em memória (`git merge-tree --write-tree`): não toca em referências, no
 /// índice nem no diretório de trabalho. Exige Git 2.38+; em versões antigas devolve `Unavailable`.
-fn forecast_conflicts(git: &Git, root: &Path, target_ref: &str, source_ref: &str) -> ConflictForecast {
+fn forecast_conflicts(
+    git: &Git,
+    root: &Path,
+    target_ref: &str,
+    source_ref: &str,
+) -> ConflictForecast {
     let unavailable = ConflictForecast {
         state: ForecastState::Unavailable,
         files: Vec::new(),
@@ -437,10 +455,14 @@ fn validate_branches<'a>(
     target: &str,
 ) -> Result<(&'a BranchEntry, &'a BranchEntry)> {
     if let Err(reason) = check_branch_name_syntax(source) {
-        return Err(GitError::invalid_argument(format!("Branch de origem inválida: {reason}")));
+        return Err(GitError::invalid_argument(format!(
+            "Branch de origem inválida: {reason}"
+        )));
     }
     if let Err(reason) = check_branch_name_syntax(target) {
-        return Err(GitError::invalid_argument(format!("Branch de destino inválida: {reason}")));
+        return Err(GitError::invalid_argument(format!(
+            "Branch de destino inválida: {reason}"
+        )));
     }
     if source == target {
         return Err(GitError::invalid_argument(
@@ -470,7 +492,12 @@ pub fn preview_merge(git: &Git, request: &MergePreviewRequest) -> Result<MergePr
     build_preview(git, &root, &request.source, &request.target)
 }
 
-fn build_preview(git: &Git, root: &Path, source_name: &str, target_name: &str) -> Result<MergePreview> {
+fn build_preview(
+    git: &Git,
+    root: &Path,
+    source_name: &str,
+    target_name: &str,
+) -> Result<MergePreview> {
     let root_text = root.to_string_lossy().into_owned();
     let branches = read_local_branches(git, root)?;
     let (source, target) = validate_branches(&branches, source_name, target_name)?;
@@ -623,8 +650,14 @@ fn build_preview(git: &Git, root: &Path, source_name: &str, target_name: &str) -
         ));
     }
     if let (false, Some(base)) = (untracked.is_empty(), base.as_deref()) {
-        let touched: HashSet<String> = paths_changed(git, root, base, &source_ref)?.into_iter().collect();
-        let colliding: Vec<String> = untracked.iter().filter(|p| touched.contains(*p)).cloned().collect();
+        let touched: HashSet<String> = paths_changed(git, root, base, &source_ref)?
+            .into_iter()
+            .collect();
+        let colliding: Vec<String> = untracked
+            .iter()
+            .filter(|p| touched.contains(*p))
+            .cloned()
+            .collect();
         if !colliding.is_empty() {
             blockers.push(blocker(
                 BlockerKind::UntrackedOverwrite,
@@ -667,8 +700,8 @@ fn build_preview(git: &Git, root: &Path, source_name: &str, target_name: &str) -
         ));
     }
 
-    match relation {
-        MergeRelation::Diverged => match forecast.state {
+    if relation == MergeRelation::Diverged {
+        match forecast.state {
             ForecastState::Conflicts => notes.push(format!(
                 "A simulação do Git prevê conflito em {} arquivo(s). Se acontecer, o merge ficará em \
                  andamento para você resolver manualmente.",
@@ -680,12 +713,14 @@ fn build_preview(git: &Git, root: &Path, source_name: &str, target_name: &str) -
                     .to_string(),
             ),
             _ => {}
-        },
-        _ => {}
+        }
     }
 
     let can_execute = blockers.is_empty()
-        && matches!(relation, MergeRelation::FastForward | MergeRelation::Diverged);
+        && matches!(
+            relation,
+            MergeRelation::FastForward | MergeRelation::Diverged
+        );
 
     // --- impressão digital da revisão ---
     let mut parts = vec![
@@ -698,7 +733,11 @@ fn build_preview(git: &Git, root: &Path, source_name: &str, target_name: &str) -
         target.oid.clone(),
         base.clone().unwrap_or_default(),
         format!("{:?}", relation),
-        status.operation.map(operation_name).unwrap_or("").to_string(),
+        status
+            .operation
+            .map(operation_name)
+            .unwrap_or("")
+            .to_string(),
     ];
     let mut entries: Vec<String> = status
         .files
@@ -919,8 +958,12 @@ pub fn merge_branches(git: &Git, request: &MergeRequest) -> Result<MergeResult> 
     // 5. Sucesso declarado pelo Git: confirme que o resultado é o esperado antes de informar.
     let target_ref = head_ref(&preview.target.name);
     let after_branches = read_local_branches(git, &root)?;
-    let target_after = after_branches.iter().find(|b| b.name == preview.target.name);
-    let source_after = after_branches.iter().find(|b| b.name == preview.source.name);
+    let target_after = after_branches
+        .iter()
+        .find(|b| b.name == preview.target.name);
+    let source_after = after_branches
+        .iter()
+        .find(|b| b.name == preview.source.name);
     let (Some(target_after), Some(source_after)) = (target_after, source_after) else {
         return Err(unexpected("branch desapareceu depois do merge"));
     };
@@ -946,7 +989,11 @@ pub fn merge_branches(git: &Git, request: &MergeRequest) -> Result<MergeResult> 
     }
 
     let parents = {
-        let raw = run_read(git, &root, &["rev-list", "--parents", "-n", "1", target_ref.as_str()])?;
+        let raw = run_read(
+            git,
+            &root,
+            &["rev-list", "--parents", "-n", "1", target_ref.as_str()],
+        )?;
         text_of(&raw)
             .split_whitespace()
             .skip(1)
@@ -995,15 +1042,20 @@ fn classify_merge_failure(raw: &RawOutput, output: &str) -> GitError {
     let lower = String::from_utf8_lossy(&raw.stderr).to_lowercase()
         + "\n"
         + &String::from_utf8_lossy(&raw.stdout).to_lowercase();
-    let message = if lower.contains("would be overwritten") || lower.contains("overwritten by merge") {
+    let message = if lower.contains("would be overwritten")
+        || lower.contains("overwritten by merge")
+    {
         "O Git recusou o merge para não sobrescrever arquivos locais. Nada foi alterado. Faça o commit \
          ou mova esses arquivos e tente novamente."
     } else if lower.contains("unrelated histories") {
         "O Git recusou o merge porque as branches não têm histórico em comum. Nada foi alterado."
-    } else if lower.contains("not possible to fast-forward") || lower.contains("diverging branches") {
+    } else if lower.contains("not possible to fast-forward") || lower.contains("diverging branches")
+    {
         "O avanço rápido não é mais possível: o destino recebeu commits depois da revisão. Nada foi \
          alterado. Revise a integração novamente."
-    } else if lower.contains("author identity unknown") || lower.contains("unable to auto-detect email") {
+    } else if lower.contains("author identity unknown")
+        || lower.contains("unable to auto-detect email")
+    {
         "O Git não sabe quem você é e não pôde criar o commit de merge. Configure seu nome e e-mail \
          (git config --global user.name e user.email) e tente novamente. Nada foi alterado."
     } else if lower.contains("hook") {
@@ -1038,7 +1090,10 @@ mod tests {
         assert_eq!(a, fingerprint(&["x".into(), "y".into()]));
         assert_ne!(a, fingerprint(&["x".into(), "z".into()]));
         // Separador evita que ["ab","c"] e ["a","bc"] colidam.
-        assert_ne!(fingerprint(&["ab".into(), "c".into()]), fingerprint(&["a".into(), "bc".into()]));
+        assert_ne!(
+            fingerprint(&["ab".into(), "c".into()]),
+            fingerprint(&["a".into(), "bc".into()])
+        );
         assert_eq!(a.len(), 64);
     }
 

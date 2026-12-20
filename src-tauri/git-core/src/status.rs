@@ -158,9 +158,9 @@ pub fn parse_porcelain_v2(output: &[u8]) -> Result<(BranchInfo, Vec<FileEntry>)>
             Some(b'1') => files.push(parse_ordinary(&token)?),
             Some(b'2') => {
                 // Renomeação/cópia: o caminho original vem no registro seguinte (por causa do -z).
-                let orig = tokens.next().ok_or_else(|| {
-                    unexpected("registro de renomeação sem o caminho original")
-                })?;
+                let orig = tokens
+                    .next()
+                    .ok_or_else(|| unexpected("registro de renomeação sem o caminho original"))?;
                 files.push(parse_renamed(&token, orig)?);
             }
             Some(b'u') => files.push(parse_unmerged(&token)?),
@@ -427,7 +427,9 @@ mod tests {
     fn rejects_malformed_records() {
         assert!(parse_porcelain_v2(&nul(&["1 .M N... 100644"])).is_err());
         assert!(parse_porcelain_v2(&nul(&["Z qualquer coisa"])).is_err());
-        assert!(parse_porcelain_v2(&nul(&["2 R. N... 100644 100644 100644 a b R100 novo"])).is_err());
+        assert!(
+            parse_porcelain_v2(&nul(&["2 R. N... 100644 100644 100644 a b R100 novo"])).is_err()
+        );
         assert!(parse_porcelain_v2(&nul(&["1 XX N... 100644 100644 100644 a b p"])).is_err());
     }
 }

@@ -226,12 +226,7 @@ fn run_network(git: &Git, root: &Path, args: &[&str]) -> Result<RawOutput> {
 
 /// O tempo limite recebe uma mensagem própria: o processo foi encerrado, mas o servidor pode ter
 /// concluído o trabalho, então o resultado é "não confirmado" (nunca "falhou" nem "sucesso").
-fn run_with_timeout(
-    git: &Git,
-    root: &Path,
-    args: &[&str],
-    timeout: Duration,
-) -> Result<RawOutput> {
+fn run_with_timeout(git: &Git, root: &Path, args: &[&str], timeout: Duration) -> Result<RawOutput> {
     let opts = RunOptions {
         timeout,
         max_stdout: 1024 * 1024,
@@ -286,7 +281,11 @@ fn redact_line(line: &str) -> String {
     let lower = line.to_ascii_lowercase();
     for marker in ["authorization:", "set-cookie:", "cookie:"] {
         if let Some(pos) = lower.find(marker) {
-            return format!("{}{} [oculto]", &line[..pos], &line[pos..pos + marker.len()]);
+            return format!(
+                "{}{} [oculto]",
+                &line[..pos],
+                &line[pos..pos + marker.len()]
+            );
         }
     }
     line.split(' ')
@@ -382,7 +381,9 @@ fn config_get(git: &Git, root: &Path, key: &str) -> Result<Option<String>> {
     if out.exit_code != 0 {
         return Ok(None);
     }
-    let value = String::from_utf8_lossy(&out.stdout).trim().to_ascii_lowercase();
+    let value = String::from_utf8_lossy(&out.stdout)
+        .trim()
+        .to_ascii_lowercase();
     Ok(if value.is_empty() { None } else { Some(value) })
 }
 
@@ -494,8 +495,14 @@ fn ahead_behind(git: &Git, root: &Path, tracking_ref: &str) -> Result<(u32, u32)
 fn read_last_fetch_at(git: &Git, root: &Path) -> Option<u64> {
     let text = run_query(git, root, &["rev-parse", "--absolute-git-dir"]).ok()?;
     let git_dir = Path::new(text.trim_end_matches(['\n', '\r']));
-    let modified = fs::metadata(git_dir.join("FETCH_HEAD")).ok()?.modified().ok()?;
-    modified.duration_since(UNIX_EPOCH).ok().map(|d| d.as_secs())
+    let modified = fs::metadata(git_dir.join("FETCH_HEAD"))
+        .ok()?
+        .modified()
+        .ok()?;
+    modified
+        .duration_since(UNIX_EPOCH)
+        .ok()
+        .map(|d| d.as_secs())
 }
 
 fn state_from_counts(ahead: u32, behind: u32) -> SyncState {
@@ -595,9 +602,9 @@ fn ensure_usable_upstream(sync: &SyncStatus, action: &str) -> Result<()> {
         SyncState::DetachedHead => format!(
             "O HEAD está desanexado (sem branch). Troque para uma branch antes de {action}."
         ),
-        SyncState::Unborn => format!(
-            "A branch atual ainda não tem commits. Crie um commit antes de {action}."
-        ),
+        SyncState::Unborn => {
+            format!("A branch atual ainda não tem commits. Crie um commit antes de {action}.")
+        }
         SyncState::NoUpstream => format!(
             "A branch atual não tem branch remota de acompanhamento (upstream), e o aplicativo \
              não define upstream sozinho. Defina-o fora do aplicativo (por exemplo, \
@@ -674,7 +681,10 @@ fn count_changed_refs(before: &HashMap<String, String>, after: &HashMap<String, 
         .iter()
         .filter(|(name, oid)| before.get(*name) != Some(*oid))
         .count();
-    let removed = before.keys().filter(|name| !after.contains_key(*name)).count();
+    let removed = before
+        .keys()
+        .filter(|name| !after.contains_key(*name))
+        .count();
     changed_or_new + removed
 }
 
@@ -993,7 +1003,10 @@ fn classify_remote_failure(op: RemoteOp, raw: &RawOutput) -> GitError {
              foi confirmado: atualize o diagnóstico e confira o estado antes de tentar de novo.",
         );
     }
-    if has_any(&lower, &["index.lock", "another git process seems to be running"]) {
+    if has_any(
+        &lower,
+        &["index.lock", "another git process seems to be running"],
+    ) {
         return fail(
             ErrorCode::RepositoryBusy,
             "Outro processo do Git está usando este repositório. Aguarde ele terminar e tente \
@@ -1104,7 +1117,10 @@ fn classify_remote_failure(op: RemoteOp, raw: &RawOutput) -> GitError {
         );
     }
 
-    if has_any(&lower, &["host key verification failed", "no matching host key"]) {
+    if has_any(
+        &lower,
+        &["host key verification failed", "no matching host key"],
+    ) {
         return fail(
             ErrorCode::AuthFailed,
             "O SSH não reconhece este servidor (verificação da chave do host). Conecte-se uma vez \
@@ -1270,10 +1286,22 @@ mod tests {
 
     #[test]
     fn sanitize_keeps_ssh_user_but_drops_password() {
-        assert_eq!(sanitize_url("ssh://git:pw@host/a/b.git"), "ssh://git@host/a/b.git");
-        assert_eq!(sanitize_url("git@github.com:a/b.git"), "git@github.com:a/b.git");
-        assert_eq!(sanitize_url("/tmp/remoto com espaço/r.git"), "/tmp/remoto com espaço/r.git");
-        assert_eq!(sanitize_url("https://github.com/a@b/c.git"), "https://github.com/a@b/c.git");
+        assert_eq!(
+            sanitize_url("ssh://git:pw@host/a/b.git"),
+            "ssh://git@host/a/b.git"
+        );
+        assert_eq!(
+            sanitize_url("git@github.com:a/b.git"),
+            "git@github.com:a/b.git"
+        );
+        assert_eq!(
+            sanitize_url("/tmp/remoto com espaço/r.git"),
+            "/tmp/remoto com espaço/r.git"
+        );
+        assert_eq!(
+            sanitize_url("https://github.com/a@b/c.git"),
+            "https://github.com/a@b/c.git"
+        );
     }
 
     #[test]
@@ -1290,19 +1318,43 @@ mod tests {
         let text = "origin\thttps://u:p@h/x.git (fetch)\norigin\thttps://h/x.git (push)\nnoise\n";
         let parsed = parse_remote_verbose(text);
         assert_eq!(parsed.len(), 2);
-        assert_eq!(parsed[0], ("origin".into(), "https://u:p@h/x.git".into(), false));
+        assert_eq!(
+            parsed[0],
+            ("origin".into(), "https://u:p@h/x.git".into(), false)
+        );
         assert!(parsed[1].2);
     }
 
     #[test]
     fn pull_strategy_precedence() {
-        assert_eq!(classify_pull_strategy(None, None, None), PullStrategy::Unspecified);
-        assert_eq!(classify_pull_strategy(None, Some("false"), None), PullStrategy::Merge);
-        assert_eq!(classify_pull_strategy(None, Some("true"), None), PullStrategy::Rebase);
-        assert_eq!(classify_pull_strategy(None, Some("merges"), None), PullStrategy::Rebase);
-        assert_eq!(classify_pull_strategy(Some("true"), Some("false"), None), PullStrategy::Rebase);
-        assert_eq!(classify_pull_strategy(None, None, Some("only")), PullStrategy::FastForwardOnly);
-        assert_eq!(classify_pull_strategy(None, None, Some("false")), PullStrategy::Merge);
+        assert_eq!(
+            classify_pull_strategy(None, None, None),
+            PullStrategy::Unspecified
+        );
+        assert_eq!(
+            classify_pull_strategy(None, Some("false"), None),
+            PullStrategy::Merge
+        );
+        assert_eq!(
+            classify_pull_strategy(None, Some("true"), None),
+            PullStrategy::Rebase
+        );
+        assert_eq!(
+            classify_pull_strategy(None, Some("merges"), None),
+            PullStrategy::Rebase
+        );
+        assert_eq!(
+            classify_pull_strategy(Some("true"), Some("false"), None),
+            PullStrategy::Rebase
+        );
+        assert_eq!(
+            classify_pull_strategy(None, None, Some("only")),
+            PullStrategy::FastForwardOnly
+        );
+        assert_eq!(
+            classify_pull_strategy(None, None, Some("false")),
+            PullStrategy::Merge
+        );
     }
 
     #[test]
@@ -1315,7 +1367,8 @@ mod tests {
 
     #[test]
     fn parses_push_porcelain() {
-        let out = "To /tmp/r.git\n!\trefs/heads/main:refs/heads/main\t[rejected] (fetch first)\nDone\n";
+        let out =
+            "To /tmp/r.git\n!\trefs/heads/main:refs/heads/main\t[rejected] (fetch first)\nDone\n";
         let lines = parse_push_porcelain(out);
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].flag, '!');
@@ -1346,7 +1399,11 @@ mod tests {
 
         let dns = classify_remote_failure(
             RemoteOp::Fetch,
-            &raw(Some(128), "", "fatal: unable to access 'https://x/': Could not resolve host: x"),
+            &raw(
+                Some(128),
+                "",
+                "fatal: unable to access 'https://x/': Could not resolve host: x",
+            ),
         );
         assert_eq!(dns.code, ErrorCode::NetworkError);
 
@@ -1373,7 +1430,11 @@ mod tests {
     fn classifies_push_rejections_from_porcelain_evidence() {
         let non_ff = classify_remote_failure(
             RemoteOp::Push,
-            &raw(Some(1), "To r\n!\trefs/heads/a:refs/heads/a\t[rejected] (fetch first)\nDone\n", "error: failed to push some refs"),
+            &raw(
+                Some(1),
+                "To r\n!\trefs/heads/a:refs/heads/a\t[rejected] (fetch first)\nDone\n",
+                "error: failed to push some refs",
+            ),
         );
         assert_eq!(non_ff.code, ErrorCode::PushRejected);
         assert!(non_ff.message.contains("fetch"));
@@ -1396,7 +1457,11 @@ mod tests {
 
         let diverged = classify_remote_failure(
             RemoteOp::Pull,
-            &raw(Some(128), "", "fatal: Not possible to fast-forward, aborting."),
+            &raw(
+                Some(128),
+                "",
+                "fatal: Not possible to fast-forward, aborting.",
+            ),
         );
         assert_eq!(diverged.code, ErrorCode::OperationBlocked);
 
@@ -1442,11 +1507,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let git = Git::with_program(slow_program(dir.path()));
         let started = std::time::Instant::now();
-        let err = run_with_timeout(&git, dir.path(), &["fetch", "origin"], Duration::from_millis(300))
-            .unwrap_err();
+        let err = run_with_timeout(
+            &git,
+            dir.path(),
+            &["fetch", "origin"],
+            Duration::from_millis(300),
+        )
+        .unwrap_err();
         assert_eq!(err.code, ErrorCode::Timeout);
         assert!(err.message.contains("NÃO foi confirmado"));
-        assert!(started.elapsed() < Duration::from_secs(6), "o processo deveria ser encerrado");
+        assert!(
+            started.elapsed() < Duration::from_secs(6),
+            "o processo deveria ser encerrado"
+        );
     }
 
     #[test]

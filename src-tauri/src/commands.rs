@@ -20,11 +20,10 @@ use gitflow_git::{
     self as core, ApplyImportRequest, BranchList, BranchNameCheck, CommitRequest, CommitResult,
     CommitReview, CreateBranchRequest, CreatedBranch, DiffRequest, ErrorCode, FetchRequest,
     FetchResult, FileDiff, FinishImportRequest, Git, GitAvailability, GitError,
-    ImportCommitRequest, ImportOperation, ImportPlan, ImportResult, InspectRequest,
-    MergePreview, MergePreviewRequest, MergeRequest, MergeResult, PrepareBranchRequest,
-    PreparedBranch, PullRequest, PullResult, PushImportRequest, PushRequest,
-    PushResult, RepositoryInfo, RepositoryStatus, ReviewRequest, RollbackResult,
-    SwitchBranchRequest, SwitchResult, SyncStatus,
+    ImportCommitRequest, ImportOperation, ImportPlan, ImportResult, InspectRequest, MergePreview,
+    MergePreviewRequest, MergeRequest, MergeResult, PrepareBranchRequest, PreparedBranch,
+    PullRequest, PullResult, PushImportRequest, PushRequest, PushResult, RepositoryInfo,
+    RepositoryStatus, ReviewRequest, RollbackResult, SwitchBranchRequest, SwitchResult, SyncStatus,
 };
 
 /// Executa trabalho bloqueante (processos do Git) em uma thread dedicada,
@@ -92,7 +91,10 @@ pub async fn list_branches(repo_path: String) -> Result<BranchList, GitError> {
 
 /// Verifica (somente leitura) se um nome de branch pode ser criado.
 #[tauri::command]
-pub async fn check_branch_name(repo_path: String, name: String) -> Result<BranchNameCheck, GitError> {
+pub async fn check_branch_name(
+    repo_path: String,
+    name: String,
+) -> Result<BranchNameCheck, GitError> {
     blocking(move || {
         let git = Git::locate()?;
         core::check_branch_name(&git, &repo_path, &name)

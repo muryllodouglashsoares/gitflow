@@ -307,7 +307,9 @@ fn validate_new_branch_name(
     let lower = name.to_lowercase();
     for branch in existing {
         if branch.name == name {
-            return Ok(Some("Já existe uma branch local com este nome.".to_string()));
+            return Ok(Some(
+                "Já existe uma branch local com este nome.".to_string(),
+            ));
         }
         let other = branch.name.to_lowercase();
         if other == lower {

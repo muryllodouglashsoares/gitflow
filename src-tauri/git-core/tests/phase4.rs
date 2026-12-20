@@ -1841,3 +1841,142 @@ fn requests_deserialize_from_the_exact_json_the_frontend_sends() {
     .unwrap();
     assert_eq!(push.target.remote_branch, "importacao/x");
 }
+
+// ----------------------------------------------------------------------------
+// Fase 6: lacunas de integração da importação
+// ----------------------------------------------------------------------------
+
+/// Marca uma entrada como protegida por senha ligando o bit 0 das flags nos cabeçalhos local
+/// (`PK\x03\x04`) e central (`PK\x01\x02`), que é o que um ZIP criptografado declara.
+fn mark_entry_as_encrypted(zip_path: &str, entry_name: &str) {
+    let mut data = fs::read(zip_path).unwrap();
+    let name = entry_name.as_bytes();
+    let mut patched = 0;
+    let mut i = 0;
+    while i + 46 < data.len() {
+        let (flags_at, name_len_at, name_at) = match &data[i..i + 4] {
+            b"PK\x03\x04" => (i + 6, i + 26, i + 30),
+            b"PK\x01\x02" => (i + 8, i + 28, i + 46),
+            _ => {
+                i += 1;
+                continue;
+            }
+        };
+        let len = u16::from_le_bytes([data[name_len_at], data[name_len_at + 1]]) as usize;
+        if data.get(name_at..name_at + len) == Some(name) {
+            data[flags_at] |= 0x01;
+            patched += 1;
+        }
+        i += 4;
+    }
+    assert_eq!(
+        patched, 2,
+        "esperava um cabeçalho local e um central para {entry_name}"
+    );
+    fs::write(zip_path, data).unwrap();
+}
+
+#[test]
+fn password_protected_entries_are_blocked_and_nothing_is_extracted() {
+    let env = env();
+    let path = env.zips.path().join("senha.zip");
+    let mut writer = ZipWriter::new(File::create(&path).unwrap());
+    writer
+        .start_file("normal.txt", opts(CompressionMethod::Deflated))
+        .unwrap();
+    writer.write_all(b"ok").unwrap();
+    writer
+        .start_file("secreto.txt", opts(CompressionMethod::Stored))
+        .unwrap();
+    writer.write_all(b"conteudo protegido").unwrap();
+    writer.finish().unwrap();
+    let zip = path.to_str().unwrap();
+    mark_entry_as_encrypted(zip, "secreto.txt");
+
+    let plan = plan_of(&env, zip);
+    assert!(
+        !plan.can_apply,
+        "um ZIP com entrada criptografada não pode ser aplicado"
+    );
+    assert_eq!(entry(&plan, "secreto.txt").action, EntryAction::Blocked);
+    assert!(entry(&plan, "secreto.txt")
+        .reason
+        .as_deref()
+        .unwrap_or("")
+        .to_lowercase()
+        .contains("senha"));
+
+    // Sem plano aplicável, nada pode ser criado: nem branch de trabalho, nem arquivos.
+    let err = prepare_import_branch(&env.git, &prepare_req(&env, zip, &plan, "importacao/senha"))
+        .unwrap_err();
+    assert_eq!(err.code, ErrorCode::OperationBlocked);
+    assert_eq!(current_branch(&env), "main");
+    no_files_written(&env, &["normal.txt", "secreto.txt"]);
+    assert!(find_import_operation(&env.git, &env.path)
+        .unwrap()
+        .is_none());
+}
+
+#[test]
+fn unicode_and_spaced_names_survive_import_status_and_commit_exactly() {
+    let env = env();
+    let names = [
+        "relatório final.txt",
+        "ação/pão de açúcar.txt",
+        "日本語/ファイル.txt",
+        "com emoji 😀.txt",
+    ];
+    let entries: Vec<(&str, &str)> = names.iter().map(|n| (*n, "conteúdo\n")).collect();
+    let zip = make_zip(&env, "unicode.zip", &entries);
+
+    let (_plan, result) = import_all(&env, &zip, "importacao/unicode");
+    for name in names {
+        assert_eq!(
+            read(env.repo.path(), name),
+            "conteúdo\n",
+            "{name} não foi gravado"
+        );
+    }
+
+    // O status precisa mostrar os nomes reais, e não a forma escapada do Git ("\303\247").
+    let status = get_status(&env.git, &env.path).unwrap();
+    for name in names {
+        let shown = status.files.iter().any(|f| {
+            f.path == name
+                || f.path
+                    .starts_with(&format!("{}/", name.split('/').next().unwrap()))
+        });
+        assert!(
+            shown,
+            "{name} ausente ou escapado no status: {:?}",
+            status.files.iter().map(|f| &f.path).collect::<Vec<_>>()
+        );
+    }
+    assert!(
+        status
+            .files
+            .iter()
+            .all(|f| !f.path.contains('\\') && !f.path.starts_with('"')),
+        "caminho escapado vazou para a interface: {:?}",
+        status.files.iter().map(|f| &f.path).collect::<Vec<_>>()
+    );
+
+    // O commit contém exatamente os nomes importados.
+    let commit = commit_import(&env, &result.op_id, &names, "importacao/unicode").unwrap();
+    let listed = git_out(
+        env.repo.path(),
+        &[
+            "-c",
+            "core.quotepath=false",
+            "show",
+            "--name-only",
+            "--format=",
+            &commit.oid,
+        ],
+    );
+    let mut listed: Vec<&str> = listed.lines().collect();
+    listed.sort();
+    let mut expected: Vec<&str> = names.to_vec();
+    expected.sort();
+    assert_eq!(listed, expected);
+}
