@@ -25,4 +25,4 @@ mesmo (em Linux e Windows) e precisa estar verde. Os testes Rust usam o Git inst
 
 ## Versão e release
 
-O processo está no README, em "Fase 7 — Build e distribuição". Toda release precisa de uma seção no `CHANGELOG.md`.
+O processo está em [docs/DETALHES-POR-FASE.md](docs/DETALHES-POR-FASE.md#fase-7--build-e-distribuição), seção "Fase 7 — Build e distribuição". Toda release precisa de uma seção no `CHANGELOG.md`.

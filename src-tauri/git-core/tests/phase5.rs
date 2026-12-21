@@ -56,6 +56,10 @@ fn init_repo() -> TempDir {
     git(dir.path(), &["config", "user.name", "Teste"]);
     git(dir.path(), &["config", "user.email", "teste@example.com"]);
     git(dir.path(), &["config", "commit.gpgsign", "false"]);
+    // O Git do aplicativo herda a configuração do sistema (no Git for Windows, `core.autocrlf=true`),
+    // o que converteria os arquivos escritos pelo merge para CRLF. Estes testes verificam o
+    // conteúdo exato, então fixamos o comportamento no próprio repositório de teste.
+    git(dir.path(), &["config", "core.autocrlf", "false"]);
     dir
 }
 

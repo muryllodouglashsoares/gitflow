@@ -1,7 +1,7 @@
 # Arquitetura
 
 Visão geral das peças e das decisões que garantem a integridade das operações Git. Os detalhes de cada fase
-(fluxos, bloqueios, limitações) estão no [README](README.md); aqui ficam o desenho e o "por quê".
+(fluxos, bloqueios, limitações) estão em [docs/DETALHES-POR-FASE.md](docs/DETALHES-POR-FASE.md); aqui ficam o desenho e o "por quê".
 
 ## Componentes
 

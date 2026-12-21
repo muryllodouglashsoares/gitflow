@@ -386,10 +386,17 @@ fn preserves_previously_staged_work_that_was_not_selected() {
 #[test]
 fn handles_untracked_files_including_hostile_names() {
     let dir = base_repo();
+    // `*` não é válido em nomes de arquivo do Windows (erro 123 ao criar o arquivo). Lá usamos
+    // colchetes de glob, que o Windows aceita e que também são "mágicos" para o Git.
+    let glob_name = if cfg!(windows) {
+        "colchetes [1] [a-z].txt"
+    } else {
+        "colchetes [1] *.txt"
+    };
     let names = [
         "novo arquivo.txt",
         "-começa-com-hífen.txt",
-        "colchetes [1] *.txt",
+        glob_name,
         "ação ç.txt",
         "dir com espaço/aninhado/x.txt",
     ];

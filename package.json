@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "GitFlow Desktop (nome provisório) — interface gráfica para Git e GitHub no Windows.",
+  "description": "GitFlow Desktop (nome provisório) — interface gráfica para operações Git revisáveis no Windows.",
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",

@@ -83,7 +83,7 @@ Linux **e** Windows, e o CI também gera o instalador (sem publicá-lo) e execut
 | Verificação | Resultado registrado |
 | --- | --- |
 | Versão consistente, `tsc`, Vitest | Executados em 20/12/2026 (Linux, Node 22): **185 testes em 16 arquivos, todos passando**. |
-| Testes Rust (mais de 230 funções de teste, a maioria de integração com Git real) | Resultado atual no badge de CI acima; a contagem foi feita lendo o código. |
+| Testes Rust (Git real; 226 executam no Windows, mais os de processos filhos e ambiente, que são só Unix) | Na primeira execução do CI em Windows (20/12/2026), 221 passaram e 5 falharam por suposições dos próprios testes (nome com `*` e fim de linha CRLF); corrigido, falta confirmar em nova execução (aba Actions). |
 | Aplicativo empacotado em Windows limpo | **Não executado.** Checklist de 11 passos em [docs/DETALHES-POR-FASE.md](docs/DETALHES-POR-FASE.md#validação-em-ambiente-limpo-windows). |
 
 ## Executar o aplicativo (desenvolvimento)
@@ -102,8 +102,9 @@ SmartScreen, Git for Windows como pré-requisito) está em [docs/DETALHES-POR-FA
 
 ## Limitações conhecidas
 
-- **Windows não validado em execução.** O código específico do Windows (`taskkill /T` no timeout) compila, mas seu
-  comportamento real não foi confirmado, e os testes de processos filhos e de ambiente só rodam em Unix.
+- **Aplicativo empacotado não validado no Windows.** A suíte Rust roda no CI em Windows, mas o instalador e a interface
+  real não foram executados em uma máquina limpa; o `taskkill /T` do timeout não tem teste no Windows (os testes de
+  processos filhos e de ambiente só rodam em Unix).
 - **Instalador não assinado** (o SmartScreen avisará) e **sem atualização automática**. O Git for Windows **não** vem
   junto: é dependência de execução (2.38+ habilita a previsão de conflitos no merge).
 - **Push exige upstream já configurado**; o aplicativo não o cria. Importação de ZIP tem a mesma restrição para publicar.
